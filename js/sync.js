@@ -42,7 +42,18 @@ export class GitHub {
       content: toB64(JSON.stringify(recipe, null, 2) + '\n'), ...(sha && { sha }) }, [409, 422]);
     return status < 300 ? data.content.sha : null;
   }
-  async remove(id, sha) { return (await this.call('DELETE', `/contents/recipes/${id}.json`, { message: `Delete ${id}`, sha }, [404, 409, 422])).status; }
+  async remove(id, sha, title = '') { return (await this.call('DELETE', `/contents/recipes/${id}.json`, { message: `Delete ${title} [${id}]`, sha }, [404, 409, 422])).status; }
+  /** Saved versions of one recipe, newest first. */
+  async versions(id) {
+    const { data } = await this.call('GET', `/commits?path=recipes/${id}.json&per_page=30`);
+    return data.filter((c) => !c.commit.message.startsWith('Delete ')).map((c) => ({ ref: c.sha, when: c.commit.committer.date, title: c.commit.message.split('\n')[0].replace(/^Save /, '') }));
+  }
+  async readAt(id, ref) { return { ...JSON.parse(fromB64((await this.call('GET', `/contents/recipes/${id}.json?ref=${ref}`)).data.content)), id }; }
+  /** Recipes deleted lately. `ref` is the moment just before, when the file still existed. */
+  async deleted() {
+    const { data } = await this.call('GET', '/commits?path=recipes&per_page=100');
+    return data.flatMap((c) => { const m = /^Delete (?:(.*) \[)?([\w-]+)\]?$/.exec(c.commit.message.split('\n')[0]); return m && c.parents[0] ? [{ id: m[2], title: m[1], ref: c.parents[0].sha, when: c.commit.committer.date }] : []; });
+  }
   /** Proves the token can write, by leaving a small note the first time. */
   async check() {
     await this.list();
@@ -100,7 +111,7 @@ export async function sync(gh, items, save, now = Date.now, newId = () => crypto
     if (!it.dirty) continue;
     if (it.deleted) {
       if (!it.sha || (!remote.has(id) && !settling(it))) { delete items[id]; save(); continue; }
-      const status = await gh.remove(id, it.sha);
+      const status = await gh.remove(id, it.sha, it.recipe?.title);
       if (status < 300 || status === 404) { it.dirty = false; it.wroteAt = now(); save(); }
     } else {
       const sent = it.recipe;

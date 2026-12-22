@@ -51,6 +51,18 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 **Several recipes in one document** are split up and listed so you can check them and save them all at once. This works best when each recipe has its name, then "Ingredients", then "Directions".
 
+## Using your recipes
+
+- **Timers:** tap any time in a step, such as "20 minutes". Timers run in a strip at the bottom. Keep the app open and the phone unlocked, because a locked phone cannot ring from a web app. The app keeps the screen on while a timer runs.
+- **Units:** the menu beside "Ingredients" switches between as written, cups and °F, and grams and °C. Your saved recipe is not changed.
+- **Swap:** shows common substitutes. Check them yourself for allergies.
+- **What's in your fridge?** (side menu): type what you have to see what you can make.
+- **Sort, filters and Surprise me** are in the row under the search box. "Not made lately" uses the **I made this** button on each recipe.
+- **Select** (top of the list): change the category of several recipes, or delete them, in one go.
+- **Link to other recipes:** at the bottom of the edit page.
+- **Undo:** a recipe's **More > Earlier versions**, or **Settings > Deleted recipes**.
+- **Printable cookbook** (side menu): choose everything or one category, then print or save as PDF.
+
 ## Good to know
 
 - Works offline. Changes sync when you are back online.

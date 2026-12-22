@@ -100,3 +100,23 @@ test('a bad token is explained and loses nothing', async () => {
   await assert.rejects(sync(new GitHub({ owner: 'me', repo: 'r', token: 'x' }, async () => new Response('{}', { status: 401 })), phone.items, () => {}), /token/);
   assert.deepEqual(phone.titles(), ['Keep']);
 });
+
+const names = (t) => parseText(t).map((r) => r.title);
+test('splits a document of several recipes', () => {
+  const doc = `Family Recipes\n\nNonna's Cannoli\nServes 12\nIngredients\n* 2 cups ricotta\n* 1 cup sugar\nDirections\n1. Mix.\n2. Fill the shells.\nNotes: Best fresh.\n\n\nGrandpa's Chili\nA warm bowl for cold nights.\nPrep time: 10 minutes\nIngredients:\n2 lb ground beef\n1 can beans\nInstructions:\nBrown the beef.\nSimmer for 2 hours.\n\nPancakes\n\nIngredients\n1 cup flour\n2 eggs\nMethod\nWhisk and fry.`;
+  const rs = parseText(doc);
+  assert.deepEqual(rs.map((r) => r.title), ["Nonna's Cannoli", "Grandpa's Chili", 'Pancakes']);
+  assert.deepEqual(rs.map((r) => [r.ingredients.length, r.steps.length]), [[2, 2], [2, 2], [2, 1]]);
+  assert.equal(rs[1].prepMinutes, 10); assert.equal(rs[1].description, 'A warm bowl for cold nights.'); assert.ok(looksComplete(rs));
+});
+test('a recipe with parts stays one recipe', () => {
+  assert.deepEqual(names('Lasagna\nIngredients for the sauce\n1 can tomatoes\n1 onion\nIngredients for the filling\n2 cups ricotta\nDirections\nLayer.\nBake.'), ['Lasagna']);
+  assert.deepEqual(names('Lasagna\nIngredients\n1 can tomatoes\n1 onion\nDirections\n1. Layer it all in a dish.\n2. Bake.\nNotes\nFreezes well.'), ['Lasagna']);
+});
+test('uses document headings when nothing is labelled', () => {
+  assert.deepEqual(names('# My Cookbook\n# Pancakes\n1 cup flour\n2 eggs\nMix and fry.\n# Lemonade\n4 lemons\n1 cup sugar\nStir well.'), ['Pancakes', 'Lemonade']);
+});
+test('a cover title is not mistaken for the first recipe', () => {
+  const one = (n) => `# ${n}\nIngredients\n1 cup flour\n2 eggs\nDirections\nMix.\nBake`;
+  assert.deepEqual(names(`# Family Recipes\n${one('Cannoli')}\n${one('Scones')}`), ['Cannoli', 'Scones']);
+});

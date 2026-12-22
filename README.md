@@ -1,6 +1,6 @@
 # Recipe Box
 
-Your recipes on your phone, tablet and computer, sorted into categories automatically.
+Your recipes on your phone, tablet and computer, sorted into categories automatically. Light and dark butcher-block themes (switch at the bottom of the menu).
 
 There are two GitHub repositories:
 
@@ -24,7 +24,7 @@ Your devices talk to each other through `my-recipes`: each one sends its changes
 - Permissions: add **Contents**, set to **Read and write**
 - Generate it and copy it. GitHub shows it only once.
 
-**4. Connect.** Open the app, press the settings icon, enter your username, `my-recipes` and the token, then **Connect**.
+**4. Connect.** Open the app, choose **Settings** in the side menu, enter your username, `my-recipes` and the token, then **Connect**.
 
 **5. Optional: automatic photo, PDF and link reading.** Create a key at https://platform.claude.com/settings/keys, add a little credit, set a monthly limit, and paste the key into Settings. This is billed separately from a Claude subscription.
 
@@ -49,6 +49,8 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 **Without a key:** press **Copy instructions for Claude** (shown when you add a photo), paste that into any Claude chat with your photo, then paste Claude's reply into the app.
 
+**Several recipes in one document** are split up and listed so you can check them and save them all at once. This works best when each recipe has its name, then "Ingredients", then "Directions".
+
 ## Good to know
 
 - Works offline. Changes sync when you are back online.
@@ -58,4 +60,4 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 ## For developers
 
-Plain HTML, CSS and JavaScript with no build step. `npm test` runs the tests. `vendor/anthropic.js` is `@anthropic-ai/sdk` 1.24.0 bundled with esbuild; `vendor/qrcode.js` is `qrcode-generator` 1.4.4 (MIT).
+Plain HTML, CSS and JavaScript with no build step. `npm test` runs the tests. `vendor/anthropic.js` is `@anthropic-ai/sdk` 1.24.0 bundled with esbuild; `vendor/qrcode.js` is `qrcode-generator` 1.4.4 (MIT). `fonts/` is Zilla Slab (OFL).

@@ -32,10 +32,10 @@ export async function importAnything({ text = '', files = [], key = '' }) {
     if (doc) {
       const base = `https://docs.google.com/document/d/${doc[1]}`;
       urls = [`${base}/export?format=txt`, `${base}/mobilebasic`];
+      const word = `${base}/export?format=docx`; // keeps headings, which helps tell recipes apart
       try { // free and instant when Google allows it
-        const res = await fetch(urls[0], { signal: AbortSignal.timeout(8000), credentials: 'omit' });
-        const body = res.ok ? await res.text() : '';
-        const rs = body && !/^\s*<(?:!doctype|html)/i.test(body) ? parseText(body) : [];
+        const res = await fetch(word, { signal: AbortSignal.timeout(8000), credentials: 'omit' });
+        const rs = res.ok ? parseText(await docxText(await res.arrayBuffer())) : [];
         if (looksComplete(rs)) done.push(...rs.map((r) => ({ ...r, source: r.source || link })));
       } catch { /* fall through to Claude */ }
     }

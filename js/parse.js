@@ -71,12 +71,61 @@ const BULLET = /^\s*(?:[-*•▢◦‣□☐]|\[[ x]?\])\s*/i;
 const QTY = /^(?:about |~)?(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|an? (?:pinch|dash|handful|cup|can|clove|few|splash)|one |two |three |four |half |pinch |dash |salt\b|pepper\b)/i;
 const NUMBERED = /^\s*(?:step\s*\d+\s*[:.)-]?|\d{1,2}\s*[.)](?!\d))\s*/i;
 
-export function parseText(text) {
-  text = text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trim();
-  if (!text) return [];
-  const json = fromJson(text);
-  if (json) return json;
+const META = /^(?:prep|cook|bak|total|servings?|serves|yields?|makes|source|from)\b/i;
+const headingKind = (l) => { const m = l.replace(/^#+\s*/, '').replace(/\*\*|__/g, '').trim(); const k = m.replace(/[:\s]+$/, ''); return Object.keys(H).find((x) => H[x].test(k)) || (/^ingredients\s*:/i.test(m) ? 'ingredients' : /^(?:instructions|directions|method)\s*:/i.test(m) ? 'steps' : /^notes?\s*:/i.test(m) ? 'notes' : null); };
 
+/** Cuts a document holding several recipes into one piece of text per recipe. */
+export function splitRecipes(text) {
+  const L = text.split('\n'), kinds = L.map(headingKind), marked = (i) => /^\s*#+\s*\S/.test(L[i]) && !kinds[i];
+  // Where does the recipe owning this "Ingredients" heading begin? Look upward for its name.
+  const titleAbove = (at, floor) => {
+    for (let i = at - 1; i > floor; i--) if (marked(i) && !META.test(L[i].replace(/^[#\s]+/, ''))) return i;
+    let found = -1, gap = false;
+    for (let i = at - 1; i > floor; i--) {
+      const l = L[i].trim();
+      if (!l) { gap = found >= 0; continue; }
+      if (kinds[i] || NUMBERED.test(l) || BULLET.test(l) || gap) break;
+      if (META.test(l) && /\d|:/.test(l)) continue;
+      if (l.length < 80 && !/[.;,]$/.test(l)) found = i;
+      else if (found >= 0) break;
+    }
+    return found;
+  };
+  const starts = [];
+  let last = -1; // the previous recipe's Ingredients heading
+  kinds.forEach((k, i) => {
+    if (k !== 'ingredients') return;
+    if (last >= 0) {
+      // "Ingredients for the sauce" inside one recipe is not a new recipe: there must be steps in between.
+      let steps = kinds.indexOf('steps', last);
+      if (steps < 0 || steps > i) steps = L.findIndex((l, j) => j > last && j < i && NUMBERED.test(l) && l.trim().length > 12);
+      if (steps < 0) return;
+      const t = titleAbove(i, steps);
+      if (t < 0) return;
+      starts.push(t);
+    } else starts.push(Math.max(0, titleAbove(i, -1)));
+    last = i;
+  });
+  if (starts.length > 1) {
+    const intro = L.slice(0, starts[0]).join('\n');
+    const pieces = starts.map((s, n) => L.slice(s, starts[n + 1]).join('\n'));
+    // Usually a cover title or contents list, but keep it if it is a recipe too.
+    return looksComplete([parseOne(intro)].filter(Boolean)) ? [intro, ...pieces] : pieces;
+  }
+  // No "Ingredients" labels: use the document's own headings, if every section reads as a recipe.
+  const heads = L.map((_, i) => i).filter(marked);
+  const parts = heads.map((s, n) => L.slice(s, heads[n + 1]).join('\n')).filter((p) => p.trim().split('\n').length > 1);
+  return parts.length > 1 && parts.every((p) => looksComplete([parseOne(p)])) ? parts : [text];
+}
+
+export function parseText(text) {
+  text = text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').replace(/\f/g, '\n\n').trim();
+  if (!text) return [];
+  return fromJson(text) || splitRecipes(text).map(parseOne).filter(Boolean);
+}
+
+function parseOne(text) {
+  if (!text.trim()) return null;
   const r = { title: '', ingredients: [], steps: [] }, desc = [], notes = [];
   let mode = 'intro', headings = false;
   for (const raw of text.split('\n')) {
@@ -109,11 +158,11 @@ export function parseText(text) {
     else desc.push(clean);
   }
   r.steps = r.steps.filter(Boolean);
-  return [normalize({ ...r, description: desc.join('\n'), notes: notes.join('\n') })];
+  return normalize({ ...r, description: desc.join('\n'), notes: notes.join('\n') });
 }
 
-/** Good enough to save without a second look from AI? */
-export const looksComplete = (rs) => rs.length > 0 && rs.every((r) => r.ingredients.length >= 2 && r.steps.length >= 1);
+/** Good enough without asking AI? Very long lists suggest several recipes ran together. */
+export const looksComplete = (rs) => rs.length > 0 && rs.every((r) => r.ingredients.length >= 2 && r.steps.length >= 1 && r.ingredients.length <= 40 && r.steps.length <= 40);
 
 export function parseHtml(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -122,7 +171,7 @@ export function parseHtml(html) {
   }
   doc.querySelectorAll('script,style,nav,footer,header,noscript').forEach((e) => e.remove());
   doc.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,div,tr,br').forEach((e) => e.after('\n'));
-  const text = doc.body.textContent.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n');
+  const text = doc.body.textContent.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n');
   return { recipes: parseText(text), text };
 }
 
@@ -142,9 +191,10 @@ export async function docxText(buffer) {
       const xml = method === 0 ? await data.text()
         : await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
       const ent = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-      return xml.replace(/<w:p[ >]/g, '\n$&').replace(/<w:(?:br|cr)\b[^>]*>/g, '\n').replace(/<w:tab\b[^>]*>/g, ' ')
+      return xml.replace(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*?<w:pStyle w:val="(?:Title|Heading\d)"/g, '\n# $&').replace(/<w:p[ >]/g, (m, i, all) => (all.slice(i - 2, i) === '# ' ? m : `\n${m}`))
+        .replace(/<w:br\b[^>]*w:type="page"[^>]*>/g, '\n\n').replace(/<w:(?:br|cr)\b[^>]*>/g, '\n').replace(/<w:tab\b[^>]*>/g, ' ')
         .replace(/<[^>]+>/g, '').replace(/&#(x?)([\da-f]+);/gi, (_, x, d) => String.fromCodePoint(parseInt(d, x ? 16 : 10)))
-        .replace(/&(\w+);/g, (m, e) => ent[e] ?? m).replace(/\n{2,}/g, '\n').trim();
+        .replace(/&(\w+);/g, (m, e) => ent[e] ?? m).replace(/^#\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
     }
     p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
   }

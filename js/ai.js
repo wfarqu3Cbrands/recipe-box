@@ -5,6 +5,7 @@ import { normalize } from './parse.js';
 const MODEL = 'claude-opus-5-6';
 const catList = Object.entries(GROUPS).map(([g, c]) => `${g}: ${Object.keys(c).join(', ')}`).join('\n');
 const RULES = `Extract every recipe found in what I give you.
+- A document may hold many recipes: return each as its own entry, in order, and do not skip or merge any. A sauce, dough or filling made only for one dish stays inside that dish.
 - Copy quantities exactly; never invent missing amounts, times or steps. Mark handwriting you cannot read as [unclear].
 - One ingredient per entry. For sub-headings such as "For the filling", add an entry ending with a colon.
 - One step per entry, without numbers.

@@ -307,6 +307,10 @@ let addText = '';
 // Kept until the tab closes, so a refresh does not lose recipes waiting to be checked.
 let drafts = (() => { try { return JSON.parse(sessionStorage.getItem('rb.drafts')) || []; } catch { return []; } })();
 const setDrafts = (d) => { drafts = d; try { sessionStorage.setItem('rb.drafts', JSON.stringify(d)); } catch { /* memory only */ } };
+// A recipe being typed in is kept apart, so bringing in a document never replaces it.
+const typedDraft = () => { try { return JSON.parse(sessionStorage.getItem('rb.typed')); } catch { return null; } };
+const setTyped = (d) => { try { d ? sessionStorage.setItem('rb.typed', JSON.stringify(d)) : sessionStorage.removeItem('rb.typed'); } catch { /* not kept */ } };
+let shared = false;
 function found() {
   const fresh = drafts.filter((d) => !d.skip), skipped = drafts.filter((d) => d.skip), at = (d) => drafts.indexOf(d);
   const boxes = new Map(fresh.map((d) => [d, h('input', { type: 'checkbox', checked: d.pick ?? true, 'aria-label': `Save ${d.title}`, onchange: (e) => { d.pick = e.target.checked; setDrafts(drafts); label(); } })]));
@@ -336,7 +340,7 @@ function add() {
   const accept = (list) => { files.push(...list); names.textContent = files.length ? `Ready: ${files.map((f) => f.name || 'photo').join(', ')}` : ''; };
   const pick = (label, props) => { const i = h('input', { type: 'file', hidden: true, onchange: () => { accept(i.files); i.value = ''; }, ...props }); return [h('button', { className: 'btn', type: 'button', onclick: () => i.click() }, label), i]; };
   const help = h('div');
-  const read = h('button', { className: 'btn primary', type: 'button', onclick: async () => {
+  const read = h('button', { className: 'btn', type: 'button', onclick: async () => {
     if (!box.value.trim() && !files.length) { err.textContent = 'Add some text, a link, or a file first.'; return; }
     err.textContent = ''; help.replaceChildren(); read.disabled = true; read.textContent = 'Reading the recipe…';
     try {
@@ -348,15 +352,22 @@ function add() {
       if (e instanceof NeedsClaude || (!config.claudeKey && /picture/.test(e.message))) help.replaceChildren(chatHelp());
     } finally { read.disabled = false; read.textContent = 'Read this recipe'; }
   } }, 'Read this recipe');
-  const panel = h('div', { className: 'panel drop',
-    ondragover: (e) => { e.preventDefault(); panel.classList.add('over'); }, ondragleave: () => panel.classList.remove('over'),
-    ondrop: (e) => { e.preventDefault(); panel.classList.remove('over'); accept(e.dataTransfer.files); },
-    onpaste: (e) => { if (e.clipboardData.files.length) { e.preventDefault(); accept(e.clipboardData.files); } } },
+  const title = h('h2', { tabIndex: -1 }, 'Or bring one in'), jump = () => { panel.scrollIntoView(); title.focus({ preventScroll: true }); };
+  const panel = h('section', { className: 'panel drop' }, title, h('p', {}, 'From a document, a photo or a link.'),
   h('label', {}, 'Text or link', box), h('div', { className: 'row' }, pick('Take a photo', { accept: 'image/*', capture: 'environment' }), pick('Choose photos or files', { multiple: true, accept: 'image/*,.pdf,.docx,.docm,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.html,.htm,.json,.doc,.xls' })),
   names, err, help, h('p', { className: 'soft small' }, 'Adding several photos at once? They are read together, so one recipe can cover two pages. A document with many recipes is split into separate ones for you to check.'),
   h('div', { className: 'row' }, read));
-  const typed = h('div', { className: 'panel' }, h('h2', {}, 'Or type it in'), h('p', {}, 'Fill in the name, ingredients and steps one at a time.'), h('button', { className: 'btn', type: 'button', onclick: () => { setDrafts([{ ...normalize({}, { auto: false }), title: '', typed: true }]); go('#/new/0'); } }, 'Type it in myself'));
-  page(h('div', { className: 'narrow' }, h('h1', {}, 'Add a recipe'), panel, typed, !config.claudeKey && h('p', { className: 'soft small' }, 'PDF, Word, Excel and photos are read on this device, for free. Printed pages read best; handwriting is hit and miss.')));
+  // Files can be dropped or pasted anywhere on the page.
+  const hasFiles = (e) => [...e.dataTransfer.types].includes('Files');
+  form(typedDraft() || { ...normalize({}, { auto: false }), title: '' }, { isNew: true, typing: true, noFocus: shared,
+    intro: h('p', { className: 'jump' }, h('button', { className: 'link', type: 'button', onclick: jump }, 'Have a document, photo or link instead?')),
+    wrap: (el) => h('div', {
+      ondragover: (e) => { if (hasFiles(e)) { e.preventDefault(); panel.classList.add('over'); } }, ondragleave: () => panel.classList.remove('over'),
+      ondrop: (e) => { if (!hasFiles(e)) return; e.preventDefault(); panel.classList.remove('over'); accept(e.dataTransfer.files); jump(); },
+      onpaste: (e) => { if (e.clipboardData.files.length) { e.preventDefault(); accept(e.clipboardData.files); jump(); } } },
+    el, h('div', { className: 'narrow bring' }, panel, !config.claudeKey && h('p', { className: 'soft small' }, 'PDF, Word, Excel and photos are read on this device, for free. Printed pages read best; handwriting is hit and miss.'))) });
+  // Something shared from another app is waiting in the box, so go straight to it.
+  if (shared) { shared = false; requestAnimationFrame(jump); }
 }
 const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Other ways to read this'),
   h('p', {}, h('strong', {}, 'Automatic: '), h('a', { href: '#/settings' }, 'add a Claude key in Settings'), '. It usually costs a few cents per photo.'),
@@ -364,8 +375,8 @@ const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Other ways 
   h('button', { className: 'btn', type: 'button', onclick: () => copy(CHAT_PROMPT, 'Instructions copied. Paste them into Claude.') }, 'Copy instructions for Claude'));
 
 /* ---------- edit ---------- */
-function form(recipe, { isNew, at = 0 }) {
-  const many = isNew && drafts.length > 1;
+function form(recipe, { isNew, at = 0, typing, intro, noFocus, wrap = (x) => x }) {
+  const many = isNew && !typing && drafts.length > 1, clear = () => (typing ? setTyped(null) : setDrafts([]));
   let cats = new Set(recipe.categories), touched = !isNew;
   const f = {}, rows = {}, field = (k, label, rows, hint) => { f[k] = h(rows ? 'textarea' : 'input', { value: Array.isArray(recipe[k]) ? recipe[k].join('\n') : recipe[k] ?? '', ...(rows && { rows }), oninput: changed }); return h('label', {}, label, hint && h('span', { className: 'soft small' }, ` ${hint}`), f[k]); };
   // Times are kept in minutes but typed as hours and minutes.
@@ -374,7 +385,7 @@ function form(recipe, { isNew, at = 0 }) {
   rows.ingredients = rowEditor({ kind: 'ingredient', list: recipe.ingredients, onchange: () => changed() }); rows.steps = rowEditor({ kind: 'step', list: recipe.steps, onchange: () => changed() });
   const collect = () => normalize({ ...Object.fromEntries([...Object.entries(f).map(([k, e]) => [k, e.value]), ...Object.entries(rows).map(([k, e]) => [k, e.value()])]), categories: [...cats] }, { auto: false });
   // What you type survives a refresh or a wrong tap until you save or discard it.
-  function changed() { guess(); if (isNew && !many) { drafts[at] = { ...drafts[at], ...collect(), title: f.title.value, categories: touched ? [...cats] : given }; setDrafts(drafts); } }
+  function changed() { guess(); if (isNew && !many) { const d = { ...(typing ? {} : drafts[at]), ...collect(), title: f.title.value, categories: touched ? [...cats] : given }; if (typing) setTyped(d); else { drafts[at] = d; setDrafts(drafts); } } }
   const chips = h('div', { className: 'row' }), given = [...recipe.categories];
   function guess() { if (!touched) { cats = new Set([...given, ...classify(collect())]); draw(); } }
   const toggle = (c) => { touched = true; cats.has(c) ? cats.delete(c) : cats.add(c); draw(); };
@@ -403,18 +414,18 @@ function form(recipe, { isNew, at = 0 }) {
     e.preventDefault(); const r = collect();
     if (!f.title.value.trim()) { err.textContent = 'Give the recipe a name first.'; f.title.focus(); return; }
     if (many) { setDrafts(drafts.map((d, i) => (i === at ? { ...r, pick: true } : d))); go('#/found'); return; }
-    if (isNew) { const id = crypto.randomUUID(); put({ ...r, id, createdAt: Date.now(), links }); if (!saveItems()) return; setDrafts([]); toast(`Saved in ${r.categories.join(', ') || 'your recipes'}.`); go(`#/r/${id}`); }
+    if (isNew) { const id = crypto.randomUUID(); put({ ...r, id, createdAt: Date.now(), links }); if (!saveItems()) return; clear(); toast(`Saved in ${r.categories.join(', ') || 'your recipes'}.`); go(`#/r/${id}`); }
     else { put({ ...recipe, ...items[recipe.id]?.recipe, ...r, links }); unlinkOthers(recipe.id); if (!saveItems()) return; toast('Changes saved.'); go(`#/r/${recipe.id}`); }
     syncNow();
-  } }, h('h1', {}, !isNew ? 'Edit recipe' : recipe.title && !recipe.typed ? 'Check this recipe' : 'New recipe'),
+  } }, h('h1', {}, !isNew ? 'Edit recipe' : typing ? 'Add a recipe' : 'Check this recipe'), intro,
   h('section', { className: 'panel' }, h('h2', {}, 'The basics'), field('title', 'Name'), h('div', { className: 'three' }, field('servings', 'Serves or makes'), clock('prepMinutes', 'Prep time'), clock('cookMinutes', 'Cook time'))),
   h('section', { className: 'panel' }, h('h2', {}, 'Ingredients'), h('p', { className: 'soft small' }, 'Press Enter for the next one. You can also paste a whole list.'), rows.ingredients.el),
   h('section', { className: 'panel' }, h('h2', {}, 'Steps'), h('p', { className: 'soft small' }, 'One step per box. They are numbered for you.'), rows.steps.el),
   h('div', { className: 'panel' }, h('h2', {}, 'Categories'), chips, h('details', {}, h('summary', { className: 'link' }, 'Change categories'), choices, h('h3', {}, 'Your own'), h('div', { className: 'row' }, custom, h('button', { className: 'btn', type: 'button', onclick: own }, 'Add category')))),
   h('section', { className: 'panel' }, h('details', { className: 'extras', open: !!(recipe.description || recipe.notes || recipe.source) }, h('summary', {}, h('h2', {}, 'Extras'), h('span', { className: 'soft small' }, 'Description, notes, where it came from')), field('description', 'Description', 2), field('notes', 'Notes', 3), field('source', 'Where it came from'))),
   !many && others.length > 0 && h('div', { className: 'panel' }, h('details', { open: links.length > 0 }, h('summary', { className: 'link' }, 'Link to other recipes'), h('p', { className: 'soft small' }, 'Like a sauce or crust this one uses.'), linkPick, linkRow)),
-  h('div', { className: 'savebar' }, err, h('button', { className: 'btn primary' }, many ? 'Done checking' : 'Save recipe'), h('button', { className: 'btn', type: 'button', onclick: () => { if (isNew && !many) setDrafts([]); go(many ? '#/found' : isNew ? '#/' : `#/r/${recipe.id}`); } }, isNew && !many ? 'Discard' : 'Cancel')));
-  draw(); page(el); rows.steps.fit(); if (isNew && !recipe.title && !narrow.matches) f.title.focus();
+  h('div', { className: 'savebar' }, err, h('button', { className: 'btn primary' }, many ? 'Done checking' : 'Save recipe'), h('button', { className: 'btn', type: 'button', onclick: () => { if (isNew && !many) clear(); go(many ? '#/found' : isNew ? '#/' : `#/r/${recipe.id}`); } }, isNew && !many ? 'Discard' : 'Cancel')));
+  draw(); page(wrap(el)); rows.steps.fit(); if (typing && !noFocus && !recipe.title && !narrow.matches) f.title.focus();
 }
 
 /* ---------- settings ---------- */
@@ -521,7 +532,7 @@ function setupLink() {
 const q = new URLSearchParams(location.search);
 if (['text', 'url', 'title'].some((k) => q.get(k))) {
   addText = q.get('url') || [q.get('title'), q.get('text')].filter(Boolean).join('\n');
-  history.replaceState(null, '', location.pathname + '#/add');
+  shared = true; history.replaceState(null, '', location.pathname + '#/add');
 }
 if (!setupLink()) route();
 showSync(); syncNow();

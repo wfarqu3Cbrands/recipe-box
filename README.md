@@ -39,6 +39,10 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 ## Adding recipes
 
+**Typing one in:** **Add recipe** opens the form. Fill in the basics, ingredients and steps. Enter starts the next line, a pasted list becomes one line each, and the dots on the left drag a line to a new spot.
+
+**Bringing one in:** use **Or bring one in** at the bottom of the same page. The link at the top jumps to it.
+
 | You have | Do this | Needs Claude key? |
 |---|---|---|
 | Text | Paste it | No |
@@ -47,8 +51,6 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 | Google Doc or Sheet, any | File > Download > Word or Excel, then choose the file | No |
 | Photo, screenshot or scanned PDF of printed text | Add it | No |
 | Handwriting, difficult photos, web links | Add it | Yes |
-
-**Typing one in:** press **Type it in myself** and fill in the basics, ingredients and steps. Enter starts the next line, a pasted list becomes one line each, and the dots on the left drag a line to a new spot.
 
 **One document with many recipes** is split up for you. You see the list first, and can untick or fix any before saving. This needs a name above each recipe, plus its ingredients and steps.
 

@@ -88,15 +88,21 @@ function drawSide() {
         h('label', {}, h('input', { type: 'radio', name: 'theme', value: v, checked: v === theme, onchange: () => window.recipeTheme.set(v) }), h('span', {}, t))))));
   side.querySelector('.browse').scrollTop = top;
 }
-function menu(open) {
-  const was = document.body.classList.contains('menu');
-  document.body.classList.toggle('menu', open); $('#menu').setAttribute('aria-expanded', String(open));
+// Computers and big tablets: the menu sits beside the page and stays how you left it.
+// Phones: it slides over the page and closes once you pick something.
+const isOpen = () => document.body.classList.contains('menu');
+function menu(open, { focus = true } = {}) {
+  const was = isOpen();
+  document.body.classList.toggle('menu', open);
+  $('#menu').setAttribute('aria-expanded', String(open)); $('#menu').setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   $('#page').inert = open && narrow.matches;
-  if (open) side.querySelector('.close').focus(); else if (was) $('#menu').focus({ preventScroll: true });
+  if (!narrow.matches) store('rb.menu', open);
+  if (focus && open && narrow.matches) side.querySelector('.close').focus(); else if (focus && was && !open) $('#menu').focus({ preventScroll: true });
 }
-$('#menu').onclick = () => menu(true); $('#scrim').onclick = () => menu(false);
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu')) menu(false); });
-narrow.addEventListener('change', () => menu(false));
+$('#menu').onclick = () => menu(!isOpen()); $('#scrim').onclick = () => menu(false);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen() && narrow.matches) menu(false); });
+const settleMenu = () => menu(!narrow.matches && load('rb.menu', false), { focus: false });
+narrow.addEventListener('change', settleMenu); settleMenu();
 
 /* ---------- list ---------- */
 let query = '';
@@ -291,7 +297,7 @@ const catsHere = () => location.hash.split('/').slice(2).filter(Boolean).map((c)
 function route() {
   const [, name, id] = location.hash.split('/');
   current = name || '';
-  drawSide(); if (document.body.classList.contains('menu')) menu(false);
+  drawSide(); if (isOpen() && narrow.matches) menu(false);
   if (name === 'r') view(id);
   else if (name === 'c' && id) home(catsHere());
   else if (name === 'edit' && items[id]) form(items[id].recipe, { isNew: false });
@@ -303,7 +309,7 @@ function route() {
 }
 // New data arrived: redraw reading screens only, never one being typed in.
 function refresh() {
-  showSync(); if (!document.body.classList.contains('menu')) drawSide();
+  showSync(); if (!(isOpen() && narrow.matches)) drawSide();
   if ((current === '' || current === 'c') && document.activeElement?.type !== 'search') home(current === 'c' ? catsHere() : []);
   else if (current === 'r' && !main.querySelector('.ing input:checked')) view(location.hash.split('/')[2]);
 }

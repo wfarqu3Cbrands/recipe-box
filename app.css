@@ -87,3 +87,6 @@ main{padding:1.2rem 1rem 8rem}.strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-
 
 .notice{display:flex;align-items:center;justify-content:space-between;gap:.6rem 1rem;border-left:3px solid var(--ink);padding:.3rem 0 .3rem .9rem;margin:.9rem 0}.notice .btn{flex:none}
 .group{border-top:1px solid var(--line)}.group summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer;font-weight:600}.group summary::after{content:'+';order:3;width:1.2rem;text-align:right}.group[open] summary::after{content:'−'}.group summary span:first-child{flex:1}.group .row{padding-bottom:.9rem}
+/* Phones: calmer cards. The app.js list shows up to 4 categories; phones show 3 and no ingredient count. */
+@media screen and (max-width:640px){.card .parts,.card .meta.bare,.card .tag:nth-child(n+4){display:none}
+h1{font-size:2rem;margin-bottom:.6rem}.card{gap:.35rem;padding:1.1rem 0 1.2rem}.card strong{font-size:1.3rem}.card .tag{font-size:.85rem}.card .tags{margin-top:.1rem}.grid{margin-top:1.2rem}}

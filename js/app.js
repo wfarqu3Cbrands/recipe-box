@@ -130,7 +130,7 @@ const byName = (a, b) => a.title.localeCompare(b.title);
 const SORTS = { name: ['Name', byName], new: ['Newest', (a, b) => (b.createdAt || 0) - (a.createdAt || 0)], quick: ['Quickest', (a, b) => (total(a) || 1e9) - (total(b) || 1e9)], made: ['Not made lately', (a, b) => (a.lastMade || 0) - (b.lastMade || 0)] };
 const CHAPTERS = ['Appetizer', 'Snack', 'Breakfast', 'Soup', 'Salad', 'Sandwich & wrap', 'Main dish', 'Side dish', 'Bread & baking', 'Sauce & condiment', 'Dessert', 'Drink', 'More recipes'];
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const cardBody = (r, note) => [h('strong', {}, r.title), h('span', { className: 'soft small' }, note || [total(r) && time(total(r)), count(parts(r), 'ingredient')].filter(Boolean).join(', ')), h('span', { className: 'tags' }, r.categories.slice(0, 4).map((c) => h('span', { className: 'tag' }, c)))];
+const cardBody = (r, note) => [h('strong', {}, r.title), h('span', { className: `soft small meta${note || total(r) ? '' : ' bare'}` }, note || [total(r) > 0 && time(total(r)), h('span', { className: 'parts' }, `${total(r) ? ', ' : ''}${count(parts(r), 'ingredient')}`)]), h('span', { className: 'tags' }, r.categories.slice(0, 4).map((c) => h('span', { className: 'tag' }, c)))];
 function home(cats = [], bare = false) {
   const all = recipes(), loose = unsorted(), fixable = loose.filter((r) => newCats(r).length);
   if (!all.length) {

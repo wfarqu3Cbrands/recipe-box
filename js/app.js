@@ -316,7 +316,7 @@ function found() {
   const boxes = new Map(fresh.map((d) => [d, h('input', { type: 'checkbox', checked: d.pick ?? true, 'aria-label': `Save ${d.title}`, onchange: (e) => { d.pick = e.target.checked; setDrafts(drafts); label(); } })]));
   const save = h('button', { className: 'btn primary', type: 'button', onclick: () => {
     const keep = fresh.filter((d) => boxes.get(d).checked);
-    keep.forEach(({ pick, skip, clash, ...d }) => put({ ...d, id: crypto.randomUUID(), createdAt: Date.now() }));
+    keep.forEach(({ pick, skip, clash, removed, ...d }) => put({ ...d, id: crypto.randomUUID(), createdAt: Date.now() }));
     if (!saveItems()) return;
     setDrafts([]); go('#/'); toast(`${count(keep.length, 'recipe')} saved and sorted.${skipped.length ? ` ${count(skipped.length, 'duplicate')} ignored.` : ''}`); syncNow();
   } });
@@ -377,7 +377,8 @@ const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Other ways 
 /* ---------- edit ---------- */
 function form(recipe, { isNew, at = 0, typing, intro, noFocus, wrap = (x) => x }) {
   const many = isNew && !typing && drafts.length > 1, clear = () => (typing ? setTyped(null) : setDrafts([]));
-  let cats = new Set(recipe.categories), touched = !isNew;
+  // Categories keep filling in as you type. The ones you add stay, and the ones you take off do not come back.
+  let cats = new Set(recipe.categories); const mineOn = new Set(recipe.categories), mineOff = new Set(recipe.removed);
   const f = {}, rows = {}, field = (k, label, rows, hint) => { f[k] = h(rows ? 'textarea' : 'input', { value: Array.isArray(recipe[k]) ? recipe[k].join('\n') : recipe[k] ?? '', ...(rows && { rows }), oninput: changed }); return h('label', {}, label, hint && h('span', { className: 'soft small' }, ` ${hint}`), f[k]); };
   // Times are kept in minutes but typed as hours and minutes.
   const clock = (k, label) => { const m = recipe[k] || 0, box = (v, unit) => h('input', { type: 'number', min: 0, inputMode: 'numeric', value: v || '', 'aria-label': `${label} ${unit}`, oninput: changed }), hr = box(Math.floor(m / 60), 'hours'), min = box(m % 60, 'minutes');
@@ -385,14 +386,15 @@ function form(recipe, { isNew, at = 0, typing, intro, noFocus, wrap = (x) => x }
   rows.ingredients = rowEditor({ kind: 'ingredient', list: recipe.ingredients, onchange: () => changed() }); rows.steps = rowEditor({ kind: 'step', list: recipe.steps, onchange: () => changed() });
   const collect = () => normalize({ ...Object.fromEntries([...Object.entries(f).map(([k, e]) => [k, e.value]), ...Object.entries(rows).map(([k, e]) => [k, e.value()])]), categories: [...cats] }, { auto: false });
   // What you type survives a refresh or a wrong tap until you save or discard it.
-  function changed() { guess(); if (isNew && !many) { const d = { ...(typing ? {} : drafts[at]), ...collect(), title: f.title.value, categories: touched ? [...cats] : given }; if (typing) setTyped(d); else { drafts[at] = d; setDrafts(drafts); } } }
-  const chips = h('div', { className: 'row' }), given = [...recipe.categories];
-  function guess() { if (!touched) { cats = new Set([...given, ...classify(collect())]); draw(); } }
-  const toggle = (c) => { touched = true; cats.has(c) ? cats.delete(c) : cats.add(c); draw(); };
+  function changed() { guess(); if (isNew && !many) { const d = { ...(typing ? {} : drafts[at]), ...collect(), title: f.title.value, categories: [...mineOn], removed: [...mineOff] }; if (typing) setTyped(d); else { drafts[at] = d; setDrafts(drafts); } } }
+  const chips = h('div', { className: 'row' });
+  function guess() { if (isNew) { cats = new Set([...mineOn, ...classify({ ...collect(), title: f.title.value }).filter((c) => !mineOff.has(c))]); draw(); } }
+  const set = (c, on) => { (on ? mineOn : mineOff).add(c); (on ? mineOff : mineOn).delete(c); on ? cats.add(c) : cats.delete(c); draw(); changed(); };
+  const toggle = (c) => set(c, !cats.has(c));
   const choices = h('div'), err = h('p', { className: 'err', role: 'alert' });
   const openGroups = new Set();
   const custom = h('input', { placeholder: 'Make your own, like "Grandma\'s"', 'aria-label': 'New category', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); own(); } } });
-  const own = () => { const c = canonicalCategory(custom.value); if (c) { touched = true; cats.add(c); custom.value = ''; draw(); } };
+  const own = () => { const c = canonicalCategory(custom.value); if (c) { custom.value = ''; set(c, true); } };
   const chip = (c) => h('button', { type: 'button', className: 'chip', 'aria-pressed': String(cats.has(c)), onclick: () => toggle(c) }, c);
   function draw() {
     chips.replaceChildren(...(cats.size ? [...cats].map(chip) : [h('span', { className: 'soft' }, 'None yet. They appear as you fill in the recipe.')]));
@@ -413,7 +415,7 @@ function form(recipe, { isNew, at = 0, typing, intro, noFocus, wrap = (x) => x }
   const el = h('form', { className: 'narrow', onsubmit: (e) => {
     e.preventDefault(); const r = collect();
     if (!f.title.value.trim()) { err.textContent = 'Give the recipe a name first.'; f.title.focus(); return; }
-    if (many) { setDrafts(drafts.map((d, i) => (i === at ? { ...r, pick: true } : d))); go('#/found'); return; }
+    if (many) { setDrafts(drafts.map((d, i) => (i === at ? { ...r, pick: true, removed: [...mineOff] } : d))); go('#/found'); return; }
     if (isNew) { const id = crypto.randomUUID(); put({ ...r, id, createdAt: Date.now(), links }); if (!saveItems()) return; clear(); toast(`Saved in ${r.categories.join(', ') || 'your recipes'}.`); go(`#/r/${id}`); }
     else { put({ ...recipe, ...items[recipe.id]?.recipe, ...r, links }); unlinkOthers(recipe.id); if (!saveItems()) return; toast('Changes saved.'); go(`#/r/${recipe.id}`); }
     syncNow();
@@ -425,7 +427,7 @@ function form(recipe, { isNew, at = 0, typing, intro, noFocus, wrap = (x) => x }
   h('section', { className: 'panel' }, h('details', { className: 'extras', open: !!(recipe.description || recipe.notes || recipe.source) }, h('summary', {}, h('h2', {}, 'Extras'), h('span', { className: 'soft small' }, 'Description, notes, where it came from')), field('description', 'Description', 2), field('notes', 'Notes', 3), field('source', 'Where it came from'))),
   !many && others.length > 0 && h('div', { className: 'panel' }, h('details', { open: links.length > 0 }, h('summary', { className: 'link' }, 'Link to other recipes'), h('p', { className: 'soft small' }, 'Like a sauce or crust this one uses.'), linkPick, linkRow)),
   h('div', { className: 'savebar' }, err, h('button', { className: 'btn primary' }, many ? 'Done checking' : 'Save recipe'), h('button', { className: 'btn', type: 'button', onclick: () => { if (isNew && !many) clear(); go(many ? '#/found' : isNew ? '#/' : `#/r/${recipe.id}`); } }, isNew && !many ? 'Discard' : 'Cancel')));
-  draw(); page(wrap(el)); rows.steps.fit(); if (typing && !noFocus && !recipe.title && !narrow.matches) f.title.focus();
+  draw(); if (typing) guess(); page(wrap(el)); rows.steps.fit(); if (typing && !noFocus && !recipe.title && !narrow.matches) f.title.focus();
 }
 
 /* ---------- settings ---------- */

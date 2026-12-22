@@ -41,6 +41,8 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 **Typing one in:** **Add recipe** opens the form. Fill in the basics, ingredients and steps. Enter starts the next line, a pasted list becomes one line each, and the dots on the left drag a line to a new spot.
 
+Categories fill in as you type. Any you add stay, and any you take off do not come back.
+
 **Bringing one in:** use **Or bring one in** at the bottom of the same page. The link at the top jumps to it.
 
 | You have | Do this | Needs Claude key? |

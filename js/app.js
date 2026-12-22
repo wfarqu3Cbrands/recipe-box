@@ -5,6 +5,7 @@ import { importAnything, NeedsClaude } from './import.js';
 import { CHAT_PROMPT } from './ai.js';
 import { h, $ } from './dom.js';
 import { markDuplicates } from './dupes.js';
+import { rowEditor, isSub } from './rows.js';
 import { convert, findTimes, swapsFor, fridgeMatches } from './cook.js';
 import { startTimer } from './timers.js';
 
@@ -222,7 +223,6 @@ function fridge() {
 }
 
 /* ---------- one recipe ---------- */
-const isSub = (s) => s.endsWith(':') && s.length < 60;
 const UNIT_CHOICES = [['written', 'As written'], ['us', 'Cups and °F'], ['metric', 'Grams and °C']];
 const linksOf = (r) => recipes().filter((x) => x.id !== r.id && ((r.links || []).includes(x.id) || (x.links || []).includes(r.id))).sort(byName);
 function view(id) {
@@ -354,8 +354,9 @@ function add() {
     onpaste: (e) => { if (e.clipboardData.files.length) { e.preventDefault(); accept(e.clipboardData.files); } } },
   h('label', {}, 'Text or link', box), h('div', { className: 'row' }, pick('Take a photo', { accept: 'image/*', capture: 'environment' }), pick('Choose photos or files', { multiple: true, accept: 'image/*,.pdf,.docx,.docm,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.html,.htm,.json,.doc,.xls' })),
   names, err, help, h('p', { className: 'soft small' }, 'Adding several photos at once? They are read together, so one recipe can cover two pages. A document with many recipes is split into separate ones for you to check.'),
-  h('div', { className: 'row' }, read, h('button', { className: 'btn', type: 'button', onclick: () => { setDrafts([{ ...normalize({}, { auto: false }), title: '' }]); go('#/new/0'); } }, 'Type it in myself')));
-  page(h('div', { className: 'narrow' }, h('h1', {}, 'Add a recipe'), panel, !config.claudeKey && h('p', { className: 'soft small' }, 'PDF, Word, Excel and photos are read on this device, for free. Printed pages read best; handwriting is hit and miss.')));
+  h('div', { className: 'row' }, read));
+  const typed = h('div', { className: 'panel' }, h('h2', {}, 'Or type it in'), h('p', {}, 'Fill in the name, ingredients and steps one at a time.'), h('button', { className: 'btn', type: 'button', onclick: () => { setDrafts([{ ...normalize({}, { auto: false }), title: '', typed: true }]); go('#/new/0'); } }, 'Type it in myself'));
+  page(h('div', { className: 'narrow' }, h('h1', {}, 'Add a recipe'), panel, typed, !config.claudeKey && h('p', { className: 'soft small' }, 'PDF, Word, Excel and photos are read on this device, for free. Printed pages read best; handwriting is hit and miss.')));
 }
 const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Other ways to read this'),
   h('p', {}, h('strong', {}, 'Automatic: '), h('a', { href: '#/settings' }, 'add a Claude key in Settings'), '. It usually costs a few cents per photo.'),
@@ -364,9 +365,16 @@ const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Other ways 
 
 /* ---------- edit ---------- */
 function form(recipe, { isNew, at = 0 }) {
+  const many = isNew && drafts.length > 1;
   let cats = new Set(recipe.categories), touched = !isNew;
-  const f = {}, field = (k, label, rows, hint) => { f[k] = h(rows ? 'textarea' : 'input', { value: Array.isArray(recipe[k]) ? recipe[k].join('\n') : recipe[k] ?? '', ...(rows && { rows }), ...(k.endsWith('Minutes') && { type: 'number', min: 0, inputMode: 'numeric' }), oninput: guess }); return h('label', {}, label, hint && h('span', { className: 'soft small' }, ` ${hint}`), f[k]); };
-  const collect = () => normalize({ ...Object.fromEntries(Object.entries(f).map(([k, e]) => [k, e.value])), categories: [...cats] }, { auto: false });
+  const f = {}, rows = {}, field = (k, label, rows, hint) => { f[k] = h(rows ? 'textarea' : 'input', { value: Array.isArray(recipe[k]) ? recipe[k].join('\n') : recipe[k] ?? '', ...(rows && { rows }), oninput: changed }); return h('label', {}, label, hint && h('span', { className: 'soft small' }, ` ${hint}`), f[k]); };
+  // Times are kept in minutes but typed as hours and minutes.
+  const clock = (k, label) => { const m = recipe[k] || 0, box = (v, unit) => h('input', { type: 'number', min: 0, inputMode: 'numeric', value: v || '', 'aria-label': `${label} ${unit}`, oninput: changed }), hr = box(Math.floor(m / 60), 'hours'), min = box(m % 60, 'minutes');
+    rows[k] = { value: () => (+hr.value || 0) * 60 + (+min.value || 0) }; return h('fieldset', { className: 'clock' }, h('legend', {}, label), hr, h('span', {}, 'hr'), min, h('span', {}, 'min')); };
+  rows.ingredients = rowEditor({ kind: 'ingredient', list: recipe.ingredients, onchange: () => changed() }); rows.steps = rowEditor({ kind: 'step', list: recipe.steps, onchange: () => changed() });
+  const collect = () => normalize({ ...Object.fromEntries([...Object.entries(f).map(([k, e]) => [k, e.value]), ...Object.entries(rows).map(([k, e]) => [k, e.value()])]), categories: [...cats] }, { auto: false });
+  // What you type survives a refresh or a wrong tap until you save or discard it.
+  function changed() { guess(); if (isNew && !many) { drafts[at] = { ...drafts[at], ...collect(), title: f.title.value, categories: touched ? [...cats] : given }; setDrafts(drafts); } }
   const chips = h('div', { className: 'row' }), given = [...recipe.categories];
   function guess() { if (!touched) { cats = new Set([...given, ...classify(collect())]); draw(); } }
   const toggle = (c) => { touched = true; cats.has(c) ? cats.delete(c) : cats.add(c); draw(); };
@@ -381,7 +389,6 @@ function form(recipe, { isNew, at = 0 }) {
     choices.replaceChildren(...[...Object.entries(GROUPS).map(([g, o]) => [g, Object.keys(o)]), ...(mine.length ? [[OTHER, mine]] : [])].map(([g, names]) => { const on = names.filter((c) => cats.has(c)).length;
       return h('details', { className: 'group', open: openGroups.has(g), ontoggle: (e) => { e.target.open ? openGroups.add(g) : openGroups.delete(g); } }, h('summary', {}, h('span', {}, g), h('span', { className: 'soft small' }, on ? `${on} chosen` : '')), h('div', { className: 'row' }, names.map(chip))); }));
   }
-  const many = isNew && drafts.length > 1;
   let links = isNew ? [] : linksOf(recipe).map((x) => x.id);
   const linkRow = h('div', { className: 'chips' }), others = recipes().filter((x) => x.id !== recipe.id).sort(byName);
   const linkPick = h('select', { 'aria-label': 'Link another recipe', onchange: () => { if (linkPick.value) links.push(linkPick.value); drawLinks(); } });
@@ -399,13 +406,15 @@ function form(recipe, { isNew, at = 0 }) {
     if (isNew) { const id = crypto.randomUUID(); put({ ...r, id, createdAt: Date.now(), links }); if (!saveItems()) return; setDrafts([]); toast(`Saved in ${r.categories.join(', ') || 'your recipes'}.`); go(`#/r/${id}`); }
     else { put({ ...recipe, ...items[recipe.id]?.recipe, ...r, links }); unlinkOthers(recipe.id); if (!saveItems()) return; toast('Changes saved.'); go(`#/r/${recipe.id}`); }
     syncNow();
-  } }, h('h1', {}, !isNew ? 'Edit recipe' : recipe.title ? 'Check this recipe' : 'New recipe'),
-  h('div', { className: 'panel' }, field('title', 'Name'), field('description', 'Description', 2), h('div', { className: 'three' }, field('servings', 'Serves or makes'), field('prepMinutes', 'Prep minutes'), field('cookMinutes', 'Cook minutes')),
-    field('ingredients', 'Ingredients', 9, 'one per line; end a heading with a colon'), field('steps', 'Steps', 9, 'one per line'), field('notes', 'Notes', 3), field('source', 'Where it came from')),
+  } }, h('h1', {}, !isNew ? 'Edit recipe' : recipe.title && !recipe.typed ? 'Check this recipe' : 'New recipe'),
+  h('section', { className: 'panel' }, h('h2', {}, 'The basics'), field('title', 'Name'), h('div', { className: 'three' }, field('servings', 'Serves or makes'), clock('prepMinutes', 'Prep time'), clock('cookMinutes', 'Cook time'))),
+  h('section', { className: 'panel' }, h('h2', {}, 'Ingredients'), h('p', { className: 'soft small' }, 'Press Enter for the next one. You can also paste a whole list.'), rows.ingredients.el),
+  h('section', { className: 'panel' }, h('h2', {}, 'Steps'), h('p', { className: 'soft small' }, 'One step per box. They are numbered for you.'), rows.steps.el),
   h('div', { className: 'panel' }, h('h2', {}, 'Categories'), chips, h('details', {}, h('summary', { className: 'link' }, 'Change categories'), choices, h('h3', {}, 'Your own'), h('div', { className: 'row' }, custom, h('button', { className: 'btn', type: 'button', onclick: own }, 'Add category')))),
+  h('section', { className: 'panel' }, h('details', { className: 'extras', open: !!(recipe.description || recipe.notes || recipe.source) }, h('summary', {}, h('h2', {}, 'Extras'), h('span', { className: 'soft small' }, 'Description, notes, where it came from')), field('description', 'Description', 2), field('notes', 'Notes', 3), field('source', 'Where it came from'))),
   !many && others.length > 0 && h('div', { className: 'panel' }, h('details', { open: links.length > 0 }, h('summary', { className: 'link' }, 'Link to other recipes'), h('p', { className: 'soft small' }, 'Like a sauce or crust this one uses.'), linkPick, linkRow)),
-  err, h('div', { className: 'row' }, h('button', { className: 'btn primary' }, many ? 'Done checking' : 'Save recipe'), h('button', { className: 'btn', type: 'button', onclick: () => { if (isNew && !many) setDrafts([]); go(many ? '#/found' : isNew ? '#/' : `#/r/${recipe.id}`); } }, isNew && !many ? 'Discard' : 'Cancel')));
-  draw(); page(el);
+  h('div', { className: 'savebar' }, err, h('button', { className: 'btn primary' }, many ? 'Done checking' : 'Save recipe'), h('button', { className: 'btn', type: 'button', onclick: () => { if (isNew && !many) setDrafts([]); go(many ? '#/found' : isNew ? '#/' : `#/r/${recipe.id}`); } }, isNew && !many ? 'Discard' : 'Cancel')));
+  draw(); page(el); rows.steps.fit(); if (isNew && !recipe.title && !narrow.matches) f.title.focus();
 }
 
 /* ---------- settings ---------- */

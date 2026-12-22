@@ -48,6 +48,8 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 | Photo, screenshot or scanned PDF of printed text | Add it | No |
 | Handwriting, difficult photos, web links | Add it | Yes |
 
+**Typing one in:** press **Type it in myself** and fill in the basics, ingredients and steps. Enter starts the next line, a pasted list becomes one line each, and the dots on the left drag a line to a new spot.
+
 **One document with many recipes** is split up for you. You see the list first, and can untick or fix any before saving. This needs a name above each recipe, plus its ingredients and steps.
 
 **Duplicates are ignored, and you are told which.** This covers recipes you already saved and recipes that appear twice in what you add. Press **Add anyway** to keep one. Two different recipes with the same name are both kept.

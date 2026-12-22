@@ -1,6 +1,6 @@
 // Lets the app open with no signal: newest version when online, saved copy when not.
-const CACHE = 'recipe-box-6';
-const FILES = ['./', 'app.css', 'manifest.webmanifest', 'js/theme.js', 'js/app.js', 'js/dom.js', 'js/cook.js', 'js/timers.js', 'js/classify.js', 'js/parse.js', 'js/sync.js', 'js/import.js', 'js/files.js', 'js/ai.js', 'vendor/qrcode.js', 'icons/icon-192.png', 'fonts/literata-latin-600-normal.woff2'];
+const CACHE = 'recipe-box-7';
+const FILES = ['./', 'app.css', 'manifest.webmanifest', 'js/theme.js', 'js/app.js', 'js/dom.js', 'js/cook.js', 'js/timers.js', 'js/classify.js', 'js/parse.js', 'js/sync.js', 'js/import.js', 'js/files.js', 'js/dupes.js', 'js/ai.js', 'vendor/qrcode.js', 'icons/icon-192.png', 'fonts/literata-latin-600-normal.woff2'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' }))))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('recipe-box-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

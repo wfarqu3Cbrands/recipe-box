@@ -50,6 +50,8 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 **One document with many recipes** is split up for you. You see the list first, and can untick or fix any before saving. This needs a name above each recipe, plus its ingredients and steps.
 
+**Duplicates are ignored, and you are told which.** This covers recipes you already saved and recipes that appear twice in what you add. Press **Add anyway** to keep one. Two different recipes with the same name are both kept.
+
 Files are read on your device and are not uploaded anywhere to be read. The first photo or scan downloads about 7 MB for reading text, so do that on Wi-Fi. Old .doc and .xls files must be saved as .docx or .xlsx first.
 
 **Handwriting without a key:** press **Copy instructions for Claude** on the Add page, paste that into any Claude chat with your photo, then paste Claude's reply into the app.

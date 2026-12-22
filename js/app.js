@@ -4,6 +4,7 @@ import { GitHub, SyncError, sync } from './sync.js';
 import { importAnything, NeedsClaude } from './import.js';
 import { CHAT_PROMPT } from './ai.js';
 import { h, $ } from './dom.js';
+import { markDuplicates } from './dupes.js';
 import { convert, findTimes, swapsFor, fridgeMatches } from './cook.js';
 import { startTimer } from './timers.js';
 
@@ -287,22 +288,28 @@ let addText = '';
 // Kept until the tab closes, so a refresh does not lose recipes waiting to be checked.
 let drafts = (() => { try { return JSON.parse(sessionStorage.getItem('rb.drafts')) || []; } catch { return []; } })();
 const setDrafts = (d) => { drafts = d; try { sessionStorage.setItem('rb.drafts', JSON.stringify(d)); } catch { /* memory only */ } };
-const sameName = (t) => recipes().some((r) => r.title.trim().toLowerCase() === t.trim().toLowerCase());
 function found() {
-  const picks = drafts.map((d) => { const dup = sameName(d.title); return { dup, box: h('input', { type: 'checkbox', checked: d.pick ?? !dup, 'aria-label': `Save ${d.title}`, onchange: () => { d.pick = picks[drafts.indexOf(d)].box.checked; setDrafts(drafts); label(); } }) }; });
+  const fresh = drafts.filter((d) => !d.skip), skipped = drafts.filter((d) => d.skip), at = (d) => drafts.indexOf(d);
+  const boxes = new Map(fresh.map((d) => [d, h('input', { type: 'checkbox', checked: d.pick ?? true, 'aria-label': `Save ${d.title}`, onchange: (e) => { d.pick = e.target.checked; setDrafts(drafts); label(); } })]));
   const save = h('button', { className: 'btn primary', type: 'button', onclick: () => {
-    const keep = drafts.filter((_, i) => picks[i].box.checked);
-    keep.forEach(({ pick, ...d }) => put({ ...d, id: crypto.randomUUID(), createdAt: Date.now() }));
+    const keep = fresh.filter((d) => boxes.get(d).checked);
+    keep.forEach(({ pick, skip, clash, ...d }) => put({ ...d, id: crypto.randomUUID(), createdAt: Date.now() }));
     if (!saveItems()) return;
-    setDrafts([]); go('#/'); toast(`${count(keep.length, 'recipe')} saved and sorted.`); syncNow();
+    setDrafts([]); go('#/'); toast(`${count(keep.length, 'recipe')} saved and sorted.${skipped.length ? ` ${count(skipped.length, 'duplicate')} ignored.` : ''}`); syncNow();
   } });
-  const label = () => { const n = picks.filter((p) => p.box.checked).length; save.disabled = !n; save.textContent = `Save ${count(n, 'recipe')}`; };
+  const label = () => { const n = fresh.filter((d) => boxes.get(d).checked).length; save.disabled = !n; save.textContent = `Save ${count(n, 'recipe')}`; };
   label();
-  page(h('div', { className: 'narrow' }, h('h1', {}, `Found ${count(drafts.length, 'recipe')}`), h('div', { className: 'panel' }, h('p', {}, 'Untick any you do not want. Open one to check or fix it before saving.'),
-    h('ul', { className: 'found' }, drafts.map((d, i) => h('li', {}, picks[i].box, h('div', {}, h('strong', {}, d.title),
-      h('p', { className: 'soft small' }, `${count(d.ingredients.filter((s) => !isSub(s)).length, 'ingredient')}, ${count(d.steps.filter((s) => !isSub(s)).length, 'step')}`, picks[i].dup && h('span', { className: 'warn' }, ' You already have one with this name.'), !(d.ingredients.length && d.steps.length) && h('span', { className: 'warn' }, d.steps.length ? ' No ingredients found.' : ' No steps found.')),
-      h('div', { className: 'tags' }, d.categories.map((c) => h('span', { className: 'tag' }, c)))), h('a', { className: 'btn', href: `#/new/${i}`, 'aria-label': `Check ${d.title}` }, 'Check'))))),
-  h('div', { className: 'row' }, save, h('button', { className: 'btn', type: 'button', onclick: () => { if (confirm('Discard all of these?')) { setDrafts([]); go('#/add'); } } }, 'Discard all'))));
+  const why = ({ title: own, skip: { where, title, id, near } }) => [where === 'saved' ? 'Already in your recipe box' : 'Appears twice in what you added', where === 'saved' ? [' as ', items[id] && !items[id].deleted ? h('a', { href: `#/r/${id}` }, title) : title] : own === title ? ', so one copy is kept' : `. It is the same as ${title}`, near ? '. A few words or amounts are different.' : '.'].flat();
+  page(h('div', { className: 'narrow' }, h('h1', {}, fresh.length ? `Found ${count(fresh.length, skipped.length ? 'new recipe' : 'recipe')}` : 'Nothing new to add'),
+    skipped.length > 0 && h('p', { className: 'notice', role: 'status' }, h('span', {}, `${count(skipped.length, 'duplicate')} ignored. ${skipped.length === 1 ? 'It is' : 'They are'} listed ${fresh.length ? 'at the bottom' : 'below'}.`)),
+    fresh.length > 0 && h('div', { className: 'panel' }, h('p', {}, 'Untick any you do not want. Open one to check or fix it before saving.'),
+      h('ul', { className: 'found' }, fresh.map((d) => h('li', {}, boxes.get(d), h('div', {}, h('strong', {}, d.title),
+        h('p', { className: 'soft small' }, `${count(d.ingredients.filter((s) => !isSub(s)).length, 'ingredient')}, ${count(d.steps.filter((s) => !isSub(s)).length, 'step')}`, d.clash && h('span', { className: 'warn' }, ' Same name as another recipe, but different ingredients.'), !(d.ingredients.length && d.steps.length) && h('span', { className: 'warn' }, d.steps.length ? ' No ingredients found.' : ' No steps found.')),
+        h('div', { className: 'tags' }, d.categories.map((c) => h('span', { className: 'tag' }, c)))), h('a', { className: 'btn', href: `#/new/${at(d)}`, 'aria-label': `Check ${d.title}` }, 'Check'))))),
+    h('div', { className: 'row' }, fresh.length > 0 ? save : h('button', { className: 'btn primary', type: 'button', onclick: () => { setDrafts([]); go('#/'); } }, 'Done'),
+      fresh.length > 0 && h('button', { className: 'btn', type: 'button', onclick: () => { if (confirm('Discard all of these?')) { setDrafts([]); go('#/add'); } } }, 'Discard all')),
+    skipped.length > 0 && h('div', { className: 'panel' }, h('h2', {}, 'Ignored duplicates'), h('ul', { className: 'found' }, skipped.map((d) => h('li', {}, h('div', {}, h('strong', {}, d.title), h('p', { className: 'soft small' }, why(d))),
+      h('button', { className: 'btn', type: 'button', 'aria-label': `Add ${d.title} anyway`, onclick: () => { delete d.skip; d.pick = true; setDrafts(drafts); found(); } }, 'Add anyway')))))));
 }
 function add() {
   const files = [], names = h('p', { className: 'small', role: 'status' }), err = h('p', { className: 'err', role: 'alert' });
@@ -316,7 +323,7 @@ function add() {
     try {
       const got = await importAnything({ text: box.value, files, key: config.claudeKey, progress: (m) => { read.textContent = m; } });
       if (!box.isConnected) return;
-      setDrafts(got); addText = ''; go(got.length > 1 ? '#/found' : '#/new/0');
+      setDrafts(markDuplicates(got, recipes())); addText = ''; go(drafts.length > 1 || drafts[0].skip || drafts[0].clash ? '#/found' : '#/new/0');
     } catch (e) {
       err.textContent = e.message;
       if (e instanceof NeedsClaude || (!config.claudeKey && /picture/.test(e.message))) help.replaceChildren(chatHelp());

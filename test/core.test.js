@@ -17,6 +17,17 @@ test('recipes sort into every category that applies', () => {
   has({ title: 'Green Beans with Garlic', ingredients: ['1 lb green beans', '1 tsp vanilla bean'] }, [], ['Beans & lentils']);
   assert.equal(canonicalCategory('desert'), 'Dessert'); assert.equal(canonicalCategory('italian'), 'Italian'); assert.equal(canonicalCategory("grandma's"), "Grandma's");
 });
+test('a name that says nothing is sorted by its ingredients', () => {
+  has({ title: "Aunt Carol's Favorite", ingredients: ['2 lb ground beef', '1 onion', '1 can tomatoes'] }, ['Main dish', 'Beef', 'Ground meat']);
+  has({ title: "Grandma's Special", ingredients: ['2 cups flour', '1 cup sugar', '2 eggs', '1 stick butter'] }, ['Dessert'], ['Main dish']);
+  has({ title: "Uncle Bob's Rub", ingredients: ['1 tbsp paprika', '1 tsp salt', '1 tsp cumin'] }, ['Sauce & condiment'], ['Main dish']);
+});
+test('look-alike words do not mislead', () => {
+  has({ title: 'Crab Cakes', ingredients: ['1 lb crab'] }, ['Appetizer'], ['Dessert', 'Cakes & cupcakes']);
+  has({ title: 'Coffee Cake', ingredients: ['2 cups flour'] }, ['Breakfast', 'Dessert'], ['Drink']);
+  has({ title: 'Chicken Pot Pie', ingredients: ['2 cups chicken'] }, ['Main dish'], ['Dessert', 'Pies & tarts']);
+  has({ title: 'Buffalo Chicken Dip', ingredients: ['2 cups chicken'] }, ['Appetizer'], ['Main dish']);
+});
 test('reads headed text', () => {
   const [r] = parseText(`Nonna's Cannoli\nCrispy shells.\nPrep time: 1 hour 30 mins\nServes: 12\n\nIngredients:\n• 2 cups ricotta\n• 1 cup sugar\nFor the shells:\n- 2 cups flour\n\nDirections:\n1. Drain the ricotta.\n2) Fry the shells.\nNotes: Best fresh.`);
   assert.equal(r.title, "Nonna's Cannoli"); assert.equal(r.prepMinutes, 90); assert.equal(r.servings, '12');

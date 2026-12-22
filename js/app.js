@@ -71,19 +71,30 @@ addEventListener('online', syncNow);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
 setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
 
+/* ---------- sorting saved recipes again ---------- */
+// Only ever adds categories. One tap, with undo, so devices never fight over it.
+const unsorted = () => recipes().filter((r) => !r.categories.length);
+const newCats = (r) => classify(r).filter((c) => !r.categories.includes(c));
+function resort(list) {
+  const old = list.filter((r) => newCats(r).length);
+  if (!old.length) return toast('Nothing to add. Every recipe is up to date.');
+  old.forEach((r) => put({ ...r, categories: [...r.categories, ...newCats(r)] })); saveItems(); route(); syncNow();
+  toast(`Added categories to ${count(old.length, 'recipe')}.`, () => { old.forEach((o) => { if (items[o.id] && !items[o.id].deleted) put({ ...items[o.id].recipe, categories: o.categories }); }); saveItems(); route(); syncNow(); });
+}
+
 /* ---------- side menu ---------- */
 const side = $('#side'), narrow = matchMedia('(max-width: 899px)');
 const link = (...cats) => `#/c/${cats.map(encodeURIComponent).join('/')}`;
 const tally = (list) => { const n = {}; list.forEach((r) => r.categories.forEach((c) => { n[c] = (n[c] || 0) + 1; })); return n; };
 const shut = new Set(load('rb.shut', []));
-const TITLES = { Cuisine: 'Cuisine', Course: 'Course', 'Main ingredient': 'Main ingredient', 'Diet (only if the recipe says so)': 'Diet', 'Method & occasion': 'Method & occasion', [OTHER]: OTHER };
+const TITLES = { Cuisine: 'Cuisine', Course: 'Course', 'Main ingredient': 'Main ingredient', 'Eggs, dairy & produce': 'Eggs, dairy & produce', 'Diet (only if the recipe says so)': 'Diet', 'Cooking method': 'Cooking method', 'Occasion & style': 'Occasion & style', [OTHER]: OTHER };
 function drawSide() {
   const all = recipes(), n = tally(all), here = location.hash || '#/', top = side.querySelector('.browse')?.scrollTop || 0;
   const item = (href, label, count) => h('a', { href, 'aria-current': (href === here || (href === '#/' && here === '#')) && 'page' }, h('span', {}, label), count != null && h('b', {}, String(count)));
   const theme = window.recipeTheme.get();
   side.replaceChildren(
     h('div', { className: 'sidehead' }, h('a', { className: 'brand', href: '#/' }, 'Recipe Box'), h('button', { className: 'icon close', type: 'button', 'aria-label': 'Close menu', onclick: () => menu(false) }, '✕')),
-    h('nav', { className: 'browse', 'aria-label': 'Recipes' }, item('#/', 'All recipes', all.length), item('#/fridge', 'What\'s in your fridge?'),
+    h('nav', { className: 'browse', 'aria-label': 'Recipes' }, item('#/', 'All recipes', all.length), item('#/fridge', 'What\'s in your fridge?'), (here === '#/none' || unsorted().length > 0) && item('#/none', 'No category yet', unsorted().length),
       Object.entries(TITLES).map(([g, label]) => {
         const names = Object.keys(n).filter((c) => groupOf(c) === g).sort((a, b) => a.localeCompare(b));
         return names.length > 0 && h('details', { open: !shut.has(g), ontoggle: (e) => { e.target.open ? shut.delete(g) : shut.add(g); store('rb.shut', [...shut]); } }, h('summary', {}, label), names.map((c) => item(link(c), c, n[c])));
@@ -119,8 +130,8 @@ const SORTS = { name: ['Name', byName], new: ['Newest', (a, b) => (b.createdAt |
 const CHAPTERS = ['Appetizer', 'Snack', 'Breakfast', 'Soup', 'Salad', 'Sandwich & wrap', 'Main dish', 'Side dish', 'Bread & baking', 'Sauce & condiment', 'Dessert', 'Drink', 'More recipes'];
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const cardBody = (r, note) => [h('strong', {}, r.title), h('span', { className: 'soft small' }, note || [total(r) && time(total(r)), count(parts(r), 'ingredient')].filter(Boolean).join(', ')), h('span', { className: 'tags' }, r.categories.slice(0, 4).map((c) => h('span', { className: 'tag' }, c)))];
-function home(cats = []) {
-  const all = recipes();
+function home(cats = [], bare = false) {
+  const all = recipes(), loose = unsorted(), fixable = loose.filter((r) => newCats(r).length);
   if (!all.length) {
     selecting = null; drawBulk();
     return page(h('div', { className: 'narrow panel welcome' }, h('h1', {}, 'Your recipe box is empty'),
@@ -128,7 +139,7 @@ function home(cats = []) {
       h('div', { className: 'row' }, h('a', { className: 'btn primary', href: '#/add' }, 'Add your first recipe'),
         !connected() && h('a', { className: 'btn', href: '#/settings' }, 'Connect to my recipes'))));
   }
-  const inCats = all.filter((r) => cats.every((c) => r.categories.includes(c))), n = tally(inCats);
+  const inCats = bare ? loose : all.filter((r) => cats.every((c) => r.categories.includes(c))), n = tally(inCats);
   // Only offer categories that would actually shorten this list.
   const more = Object.keys(n).filter((c) => !cats.includes(c) && n[c] < inCats.length).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 12);
   const results = h('section', { 'aria-live': 'polite' }), tools = h('div', { className: 'strip' }), number = h('span', {});
@@ -150,7 +161,8 @@ function home(cats = []) {
     drawBulk();
   }
   draw();
-  page(h('div', { className: 'listhead' }, h('h1', {}, cats.join(' + ') || 'All recipes'), number, choose), search, tools,
+  page(h('div', { className: 'listhead' }, h('h1', {}, bare ? 'No category yet' : cats.join(' + ') || 'All recipes'), number, choose),
+    !cats.length && fixable.length > 0 && h('p', { className: 'notice' }, h('span', {}, `${count(fixable.length, 'recipe')} ${fixable.length === 1 ? 'has' : 'have'} no category.`), h('button', { className: 'btn', type: 'button', onclick: () => resort(fixable) }, 'Sort now')), search, tools,
     cats.length > 0 && h('div', { className: 'strip' }, cats.map((c) => { const rest = cats.filter((x) => x !== c); return h('a', { className: 'chip on', href: rest.length ? link(...rest) : '#/', 'aria-label': `Remove ${c}` }, c, h('b', {}, '✕')); }),
       more.map((c) => h('a', { className: 'chip', href: link(...cats, c), 'aria-label': `Also ${c}, ${n[c]}` }, `+ ${c}`, h('b', {}, String(n[c]))))), results);
 }
@@ -333,13 +345,15 @@ function form(recipe, { isNew, at = 0 }) {
   function guess() { if (!touched) { cats = new Set([...given, ...classify(collect())]); draw(); } }
   const toggle = (c) => { touched = true; cats.has(c) ? cats.delete(c) : cats.add(c); draw(); };
   const choices = h('div'), err = h('p', { className: 'err', role: 'alert' });
+  const openGroups = new Set();
   const custom = h('input', { placeholder: 'Make your own, like "Grandma\'s"', 'aria-label': 'New category', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); own(); } } });
   const own = () => { const c = canonicalCategory(custom.value); if (c) { touched = true; cats.add(c); custom.value = ''; draw(); } };
   const chip = (c) => h('button', { type: 'button', className: 'chip', 'aria-pressed': String(cats.has(c)), onclick: () => toggle(c) }, c);
   function draw() {
     chips.replaceChildren(...(cats.size ? [...cats].map(chip) : [h('span', { className: 'soft' }, 'None yet. They appear as you fill in the recipe.')]));
     const mine = [...new Set([...recipes().flatMap((r) => r.categories), ...cats])].filter((c) => groupOf(c) === OTHER);
-    choices.replaceChildren(...[...Object.entries(GROUPS).map(([g, o]) => [g, Object.keys(o)]), ...(mine.length ? [[OTHER, mine]] : [])].map(([g, names]) => h('div', {}, h('h3', {}, g), h('div', { className: 'row' }, names.map(chip)))));
+    choices.replaceChildren(...[...Object.entries(GROUPS).map(([g, o]) => [g, Object.keys(o)]), ...(mine.length ? [[OTHER, mine]] : [])].map(([g, names]) => { const on = names.filter((c) => cats.has(c)).length;
+      return h('details', { className: 'group', open: openGroups.has(g), ontoggle: (e) => { e.target.open ? openGroups.add(g) : openGroups.delete(g); } }, h('summary', {}, h('span', {}, g), h('span', { className: 'soft small' }, on ? `${on} chosen` : '')), h('div', { className: 'row' }, names.map(chip))); }));
   }
   const many = isNew && drafts.length > 1;
   let links = isNew ? [] : linksOf(recipe).map((x) => x.id);
@@ -407,6 +421,7 @@ function settings() {
     h('form', { className: 'panel', onsubmit: (e) => { e.preventDefault(); config = { ...config, claudeKey: key.value.trim() }; if (store('rb.config', config)) { route(); toast(config.claudeKey ? 'Claude key saved on this device.' : 'Claude key removed.'); } } }, h('h2', {}, 'Optional: better reading with Claude'),
       h('p', {}, 'The app already reads PDF, Word, Excel and printed photos by itself. A Claude key adds handwriting, difficult photos and web links. You pay Anthropic per use, usually a few cents a recipe. Set a monthly spending limit when you make the key.'), h('label', {}, 'Claude API key', key),
       h('div', { className: 'row' }, h('button', { className: 'btn primary' }, 'Save key'), h('a', { href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, 'Get a key'))),
+    recipes().length > 0 && h('section', { className: 'panel' }, h('h2', {}, 'Categories'), h('p', {}, 'Check every saved recipe against the latest category list. This only adds categories. It may bring back ones you removed.'), h('button', { className: 'btn', type: 'button', onclick: () => resort(recipes()) }, 'Sort all recipes again')),
     h('section', { className: 'panel' }, h('h2', {}, 'Backup and undo'), h('p', {}, 'Download every recipe as one file. You can add it back from the Add recipe page.'), h('div', { className: 'row' }, h('button', { className: 'btn', type: 'button', onclick: () => {
       const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ recipes: recipes() }, null, 2)], { type: 'application/json' })), download: 'recipes-backup.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } }, 'Download backup'), connected() && h('a', { className: 'btn', href: '#/deleted' }, 'Deleted recipes'),
@@ -427,6 +442,7 @@ function route() {
   drawBulk(); drawSide(); if (isOpen() && narrow.matches) menu(false);
   if (name === 'r') view(id);
   else if (name === 'c' && id) home(catsHere());
+  else if (name === 'none') home([], true);
   else if (name === 'fridge') fridge();
   else if (name === 'cookbook') cookbook();
   else if (name === 'history' && id) versionsPage(id);
@@ -441,7 +457,7 @@ function route() {
 // New data arrived: redraw reading screens only, never one being typed in.
 function refresh() {
   showSync(); if (!(isOpen() && narrow.matches)) drawSide();
-  if ((current === '' || current === 'c') && !selecting && !/^(?:search|select-one)$/.test(document.activeElement?.type)) home(current === 'c' ? catsHere() : []);
+  if (['', 'c', 'none'].includes(current) && !selecting && !/^(?:search|select-one)$/.test(document.activeElement?.type)) home(current === 'c' ? catsHere() : [], current === 'none');
   else if (current === 'r' && !main.querySelector('.ing input:checked, details[open], [aria-expanded=true]')) view(location.hash.split('/')[2]);
 }
 addEventListener('hashchange', () => { if (setupLink()) return; query = ''; selecting = null; route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });

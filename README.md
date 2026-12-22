@@ -64,6 +64,7 @@ Files are read on your device and are not uploaded anywhere to be read. The firs
 - **Select** (top of the list): change the category of several recipes, or delete them, in one go.
 - **Link to other recipes:** at the bottom of the edit page.
 - **Undo:** a recipe's **More > Earlier versions**, or **Settings > Deleted recipes**.
+- **Categories**: about 120 are built in. If the name does not say what a recipe is, the ingredients are used. **Settings > Sort all recipes again** updates recipes you saved earlier, and the menu lists any with **No category yet**.
 - **Printable cookbook** (side menu): choose everything or one category, then print or save as PDF.
 
 ## Good to know

@@ -26,7 +26,7 @@ Your devices talk to each other through `my-recipes`: each one sends its changes
 
 **4. Connect.** Open the app, choose **Settings** in the side menu, enter your username, `my-recipes` and the token, then **Connect**.
 
-**5. Optional: automatic photo, PDF and link reading.** Create a key at https://platform.claude.com/settings/keys, add a little credit, set a monthly limit, and paste the key into Settings. This is billed separately from a Claude subscription.
+**5. Optional: Claude for the hard ones.** The app reads PDF, Word, Excel and printed photos by itself. A Claude key adds handwriting, difficult photos and web links. Create a key at https://platform.claude.com/settings/keys, add a little credit, set a monthly limit, and paste the key into Settings. This is billed separately from a Claude subscription.
 
 ## Add your phone and tablet
 
@@ -42,14 +42,17 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 | You have | Do this | Needs Claude key? |
 |---|---|---|
 | Text | Paste it | No |
-| Word file, text file, saved web page | Choose the file | No |
-| Google Doc | Paste the link, with sharing set to "Anyone with the link" | Usually |
-| Private Google Doc | File > Download > Word, then choose the file. Or copy and paste the text | No |
-| Photo, screenshot, PDF, web link | Add it | Yes |
+| PDF, Word (.docx), Excel (.xlsx), CSV, text file, saved web page | Choose the file | No |
+| Google Doc or Sheet | Paste the link, with sharing set to "Anyone with the link". If it does not open, download it as below | No |
+| Google Doc or Sheet, any | File > Download > Word or Excel, then choose the file | No |
+| Photo, screenshot or scanned PDF of printed text | Add it | No |
+| Handwriting, difficult photos, web links | Add it | Yes |
 
-**Without a key:** press **Copy instructions for Claude** (shown when you add a photo), paste that into any Claude chat with your photo, then paste Claude's reply into the app.
+**One document with many recipes** is split up for you. You see the list first, and can untick or fix any before saving. This needs a name above each recipe, plus its ingredients and steps.
 
-**Several recipes in one document** are split up and listed so you can check them and save them all at once. This works best when each recipe has its name, then "Ingredients", then "Directions".
+Files are read on your device and are not uploaded anywhere to be read. The first photo or scan downloads about 7 MB for reading text, so do that on Wi-Fi. Old .doc and .xls files must be saved as .docx or .xlsx first.
+
+**Handwriting without a key:** press **Copy instructions for Claude** on the Add page, paste that into any Claude chat with your photo, then paste Claude's reply into the app.
 
 ## Using your recipes
 

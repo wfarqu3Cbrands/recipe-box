@@ -288,7 +288,7 @@ function found() {
   label();
   page(h('div', { className: 'narrow' }, h('h1', {}, `Found ${count(drafts.length, 'recipe')}`), h('div', { className: 'panel' }, h('p', {}, 'Untick any you do not want. Open one to check or fix it before saving.'),
     h('ul', { className: 'found' }, drafts.map((d, i) => h('li', {}, picks[i].box, h('div', {}, h('strong', {}, d.title),
-      h('p', { className: 'soft small' }, `${count(d.ingredients.filter((s) => !isSub(s)).length, 'ingredient')}, ${count(d.steps.filter((s) => !isSub(s)).length, 'step')}`, picks[i].dup && h('span', { className: 'warn' }, ' You already have one with this name.')),
+      h('p', { className: 'soft small' }, `${count(d.ingredients.filter((s) => !isSub(s)).length, 'ingredient')}, ${count(d.steps.filter((s) => !isSub(s)).length, 'step')}`, picks[i].dup && h('span', { className: 'warn' }, ' You already have one with this name.'), !(d.ingredients.length && d.steps.length) && h('span', { className: 'warn' }, d.steps.length ? ' No ingredients found.' : ' No steps found.')),
       h('div', { className: 'tags' }, d.categories.map((c) => h('span', { className: 'tag' }, c)))), h('a', { className: 'btn', href: `#/new/${i}`, 'aria-label': `Check ${d.title}` }, 'Check'))))),
   h('div', { className: 'row' }, save, h('button', { className: 'btn', type: 'button', onclick: () => { if (confirm('Discard all of these?')) { setDrafts([]); go('#/add'); } } }, 'Discard all'))));
 }
@@ -302,24 +302,24 @@ function add() {
     if (!box.value.trim() && !files.length) { err.textContent = 'Add some text, a link, or a file first.'; return; }
     err.textContent = ''; help.replaceChildren(); read.disabled = true; read.textContent = 'Reading the recipe…';
     try {
-      const got = await importAnything({ text: box.value, files, key: config.claudeKey });
+      const got = await importAnything({ text: box.value, files, key: config.claudeKey, progress: (m) => { read.textContent = m; } });
       if (!box.isConnected) return;
       setDrafts(got); addText = ''; go(got.length > 1 ? '#/found' : '#/new/0');
     } catch (e) {
       err.textContent = e.message;
-      if (e instanceof NeedsClaude) help.replaceChildren(chatHelp());
+      if (e instanceof NeedsClaude || (!config.claudeKey && /picture/.test(e.message))) help.replaceChildren(chatHelp());
     } finally { read.disabled = false; read.textContent = 'Read this recipe'; }
   } }, 'Read this recipe');
   const panel = h('div', { className: 'panel drop',
     ondragover: (e) => { e.preventDefault(); panel.classList.add('over'); }, ondragleave: () => panel.classList.remove('over'),
     ondrop: (e) => { e.preventDefault(); panel.classList.remove('over'); accept(e.dataTransfer.files); },
     onpaste: (e) => { if (e.clipboardData.files.length) { e.preventDefault(); accept(e.clipboardData.files); } } },
-  h('label', {}, 'Text or link', box), h('div', { className: 'row' }, pick('Take a photo', { accept: 'image/*', capture: 'environment' }), pick('Choose photos or files', { multiple: true, accept: 'image/*,.pdf,.docx,.txt,.md,.html,.htm,.json' })),
-  names, err, help, h('p', { className: 'soft small' }, 'Adding several photos at once? They are read together, so one recipe can cover two pages. A document with many recipes is split into separate ones.'),
+  h('label', {}, 'Text or link', box), h('div', { className: 'row' }, pick('Take a photo', { accept: 'image/*', capture: 'environment' }), pick('Choose photos or files', { multiple: true, accept: 'image/*,.pdf,.docx,.docm,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.html,.htm,.json,.doc,.xls' })),
+  names, err, help, h('p', { className: 'soft small' }, 'Adding several photos at once? They are read together, so one recipe can cover two pages. A document with many recipes is split into separate ones for you to check.'),
   h('div', { className: 'row' }, read, h('button', { className: 'btn', type: 'button', onclick: () => { setDrafts([{ ...normalize({}, { auto: false }), title: '' }]); go('#/new/0'); } }, 'Type it in myself')));
-  page(h('div', { className: 'narrow' }, h('h1', {}, 'Add a recipe'), panel, !config.claudeKey && h('p', { className: 'soft small' }, 'Pasted text and Word files work right now. ', h('a', { href: '#/settings' }, 'Add a Claude key'), ' so the app can also read photos, PDFs and links.')));
+  page(h('div', { className: 'narrow' }, h('h1', {}, 'Add a recipe'), panel, !config.claudeKey && h('p', { className: 'soft small' }, 'PDF, Word, Excel and photos are read on this device, for free. Printed pages read best; handwriting is hit and miss.')));
 }
-const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Two ways to read this'),
+const chatHelp = () => h('div', { className: 'panel' }, h('h2', {}, 'Other ways to read this'),
   h('p', {}, h('strong', {}, 'Automatic: '), h('a', { href: '#/settings' }, 'add a Claude key in Settings'), '. It usually costs a few cents per photo.'),
   h('p', {}, h('strong', {}, 'With the Claude app: '), 'copy the instructions, paste them into a Claude chat with your photo or file, then paste its whole reply into the box above.'),
   h('button', { className: 'btn', type: 'button', onclick: () => copy(CHAT_PROMPT, 'Instructions copied. Paste them into Claude.') }, 'Copy instructions for Claude'));
@@ -404,8 +404,8 @@ function settings() {
       failed && status && h('p', { className: 'err' }, status),
       h('label', {}, 'GitHub username', owner), h('label', {}, 'Recipe repository', repo), h('label', {}, 'Access token', token), err,
       h('div', { className: 'row' }, h('button', { className: 'btn primary' }, connected() ? 'Save connection' : 'Connect'), h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' }, 'Make a token on GitHub'))),
-    h('form', { className: 'panel', onsubmit: (e) => { e.preventDefault(); config = { ...config, claudeKey: key.value.trim() }; if (store('rb.config', config)) { route(); toast(config.claudeKey ? 'Claude key saved on this device.' : 'Claude key removed.'); } } }, h('h2', {}, 'Reading photos, PDFs and links'),
-      h('p', {}, 'Claude reads these for you using your own API key. You pay Anthropic per use, usually a few cents a recipe. Set a monthly spending limit when you make the key.'), h('label', {}, 'Claude API key', key),
+    h('form', { className: 'panel', onsubmit: (e) => { e.preventDefault(); config = { ...config, claudeKey: key.value.trim() }; if (store('rb.config', config)) { route(); toast(config.claudeKey ? 'Claude key saved on this device.' : 'Claude key removed.'); } } }, h('h2', {}, 'Optional: better reading with Claude'),
+      h('p', {}, 'The app already reads PDF, Word, Excel and printed photos by itself. A Claude key adds handwriting, difficult photos and web links. You pay Anthropic per use, usually a few cents a recipe. Set a monthly spending limit when you make the key.'), h('label', {}, 'Claude API key', key),
       h('div', { className: 'row' }, h('button', { className: 'btn primary' }, 'Save key'), h('a', { href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, 'Get a key'))),
     h('section', { className: 'panel' }, h('h2', {}, 'Backup and undo'), h('p', {}, 'Download every recipe as one file. You can add it back from the Add recipe page.'), h('div', { className: 'row' }, h('button', { className: 'btn', type: 'button', onclick: () => {
       const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ recipes: recipes() }, null, 2)], { type: 'application/json' })), download: 'recipes-backup.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

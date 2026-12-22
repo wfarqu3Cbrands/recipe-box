@@ -67,12 +67,12 @@ const H = {
   steps: /^(?:cooking |baking )?(?:instructions?|directions?|method|preparation|steps|procedure|how to make(?: it)?)$/i,
   notes: /^(?:recipe |cook'?s |chef'?s )?(?:notes?|tips?|storage)$/i,
 };
-const BULLET = /^\s*(?:[-*•▢◦‣□☐]|\[[ x]?\])\s*/i;
-const QTY = /^(?:about |~)?(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|an? (?:pinch|dash|handful|cup|can|clove|few|splash)|one |two |three |four |half |pinch |dash |salt\b|pepper\b)/i;
-const NUMBERED = /^\s*(?:step\s*\d+\s*[:.)-]?|\d{1,2}\s*[.)](?!\d))\s*/i;
+export const BULLET = /^\s*(?:[-*•▢◦‣□☐]|\[[ x]?\])\s*/i;
+export const QTY = /^(?:about |~)?(?:\d|[¼½¾⅓⅔⅛⅜⅝⅞]|an? (?:pinch|dash|handful|cup|can|clove|few|splash)|one |two |three |four |half |pinch |dash |salt\b|pepper\b)/i;
+export const NUMBERED = /^\s*(?:step\s*\d+\s*[:.)-]?|\d{1,3}\s*[.)](?!\d))\s*/i;
 
 const META = /^(?:prep|cook|bak|total|servings?|serves|yields?|makes|source|from)\b/i;
-const headingKind = (l) => { const m = l.replace(/^#+\s*/, '').replace(/\*\*|__/g, '').trim(); const k = m.replace(/[:\s]+$/, ''); return Object.keys(H).find((x) => H[x].test(k)) || (/^ingredients\s*:/i.test(m) ? 'ingredients' : /^(?:instructions|directions|method)\s*:/i.test(m) ? 'steps' : /^notes?\s*:/i.test(m) ? 'notes' : null); };
+export const headingKind = (l) => { const m = l.replace(/^#+\s*/, '').replace(/\*\*|__/g, '').trim(); const k = m.replace(/[:\s]+$/, ''); return Object.keys(H).find((x) => H[x].test(k)) || (/^ingredients\s*:/i.test(m) ? 'ingredients' : /^(?:instructions|directions|method)\s*:/i.test(m) ? 'steps' : /^notes?\s*:/i.test(m) ? 'notes' : null); };
 
 /** Cuts a document holding several recipes into one piece of text per recipe. */
 export function splitRecipes(text) {
@@ -91,31 +91,31 @@ export function splitRecipes(text) {
     }
     return found;
   };
-  const starts = [];
-  let last = -1; // the previous recipe's Ingredients heading
-  kinds.forEach((k, i) => {
-    if (k !== 'ingredients') return;
-    if (last >= 0) {
-      // "Ingredients for the sauce" inside one recipe is not a new recipe: there must be steps in between.
-      let steps = kinds.indexOf('steps', last);
-      if (steps < 0 || steps > i) steps = L.findIndex((l, j) => j > last && j < i && NUMBERED.test(l) && l.trim().length > 12);
-      if (steps < 0) return;
-      const t = titleAbove(i, steps);
-      if (t < 0) return;
-      starts.push(t);
-    } else starts.push(Math.max(0, titleAbove(i, -1)));
-    last = i;
-  });
+  // A recipe begins at an "Ingredients" heading, or at a few amounts in a row when nothing is labelled.
+  // Either way there must have been steps since the last one, so "For the sauce" stays inside its recipe.
+  const isQty = (i) => { const l = L[i]?.replace(/^#+\s*/, '') || ''; return !NUMBERED.test(l) && !kinds[i] && l.length < 110 && (QTY.test(l.replace(BULLET, '').trim()) || (BULLET.test(l) && l.length < 60)) && !(/[.!]$/.test(l) && l.length > 45) && !META.test(l); };
+  const isStep = (i) => !isQty(i) && !marked(i) && !kinds[i] && (NUMBERED.test(L[i]) ? L[i].trim().length > 8 : L[i].trim().length > 24 || /[a-z]{2}\.$/.test(L[i]));
+  const starts = []; let since = 0, open = false, stepped = false, stepAt = -1;
+  for (let i = 0; i < L.length; i++) {
+    if (kinds[i] === 'steps') { stepped = true; stepAt = i; continue; }
+    if (!L[i].trim()) continue;
+    const label = kinds[i] === 'ingredients', ahead = []; if (!label && isQty(i)) for (let j = i; j < L.length && ahead.length < 3 && j < i + 6; j++) { if (isQty(j)) ahead.push(j); else if (L[j].trim() && !/:$/.test(L[j].trim())) break; }
+    if (label || (ahead.length >= (marked(i - 1) ? 2 : 3) && !(open && !stepped))) {
+      if (!open) { starts.push(Math.max(0, titleAbove(i, -1))); open = true; stepped = false; since = i; continue; }
+      if (stepped) { const t = titleAbove(i, stepAt); if (t > since) { starts.push(t); stepped = false; since = i; continue; } }
+    }
+    if (open && !label && isStep(i)) { if (!stepped) stepAt = i; stepped = true; }
+  }
   if (starts.length > 1) {
     const intro = L.slice(0, starts[0]).join('\n');
-    const pieces = starts.map((s, n) => L.slice(s, starts[n + 1]).join('\n'));
+    const cut = starts.map((s, n) => L.slice(s, starts[n + 1]).join('\n'));
     // Usually a cover title or contents list, but keep it if it is a recipe too.
-    return looksComplete([parseOne(intro)].filter(Boolean)) ? [intro, ...pieces] : pieces;
+    return looksComplete([parseOne(intro)].filter(Boolean)) ? [intro, ...cut] : cut;
   }
-  // No "Ingredients" labels: use the document's own headings, if every section reads as a recipe.
+  // Last resort: the document's own headings, if every section reads as a recipe.
   const heads = L.map((_, i) => i).filter(marked);
   const parts = heads.map((s, n) => L.slice(s, heads[n + 1]).join('\n')).filter((p) => p.trim().split('\n').length > 1);
-  return parts.length > 1 && parts.every((p) => looksComplete([parseOne(p)])) ? parts : [text];
+  return parts.length > 1 && parts.every((p) => looksComplete([parseOne(p)])) ? parts : starts.length && marked(starts[0]) ? [L.slice(starts[0]).join('\n')] : [text];
 }
 
 export function parseText(text) {
@@ -139,7 +139,7 @@ function parseOne(text) {
     if (meta && r.title && mode !== 'steps' && line.length < 90) {
       const k = meta[1].toLowerCase(), d = duration(meta[2]);
       if (k.startsWith('prep') && d) { r.prepMinutes = d; continue; }
-      if (/^(cook|bak)/.test(k) && d) { r.cookMinutes = d; continue; }
+      if (/^(cook|bak)/.test(k) && d && !r.steps.length && (/time|:/.test(line.slice(0, 16).toLowerCase()) || /^\d/.test(meta[2]))) { r.cookMinutes = d; continue; }
       if (k.startsWith('total') && d) continue;
       if (/^(serv|yield|makes)/.test(k) && /\d/.test(meta[2])) { r.servings = meta[2]; continue; }
       if (k === 'source') { r.source = meta[2]; continue; }
@@ -152,12 +152,14 @@ function parseOne(text) {
       else r.ingredients.push(clean);
     } else if (mode === 'steps') r.steps.push(line.replace(BULLET, '').replace(NUMBERED, ''));
     else if (mode === 'notes') notes.push(clean);
-    else if (numbered && clean.length > 20) r.steps.push(line.replace(NUMBERED, ''));
+    else if (!r.steps.length && /^for (?:the|a)\b.{0,40}$|^[^.]{2,40}:$/i.test(clean)) r.ingredients.push(clean.replace(/:?$/, ':'));
+    else if (numbered && (clean.length > 20 || r.steps.length || r.ingredients.length)) r.steps.push(line.replace(NUMBERED, ''));
     else if ((QTY.test(clean) || BULLET.test(line)) && clean.length < 120) r.ingredients.push(clean);
     else if (r.ingredients.length) r.steps.push(clean);
     else desc.push(clean);
   }
   r.steps = r.steps.filter(Boolean);
+  if (!headings && r.steps.length) while (r.ingredients.at(-1)?.endsWith(':')) r.steps.unshift(r.ingredients.pop());
   return normalize({ ...r, description: desc.join('\n'), notes: notes.join('\n') });
 }
 
@@ -173,30 +175,4 @@ export function parseHtml(html) {
   doc.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,div,tr,br').forEach((e) => e.after('\n'));
   const text = doc.body.textContent.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n');
   return { recipes: parseText(text), text };
-}
-
-/** A .docx is a zip; pull out word/document.xml and read its paragraphs. */
-export async function docxText(buffer) {
-  const b = new Uint8Array(buffer), v = new DataView(buffer);
-  let end = b.length - 22;
-  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
-  if (end < 0) throw new Error('That Word file could not be opened.');
-  let p = v.getUint32(end + 16, true);
-  for (let n = v.getUint16(end + 10, true); n > 0; n--) {
-    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true);
-    const at = v.getUint32(p + 42, true), name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nameLen));
-    if (name === 'word/document.xml') {
-      const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
-      const data = new Blob([b.subarray(start, start + size)]);
-      const xml = method === 0 ? await data.text()
-        : await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
-      const ent = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-      return xml.replace(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*?<w:pStyle w:val="(?:Title|Heading\d)"/g, '\n# $&').replace(/<w:p[ >]/g, (m, i, all) => (all.slice(i - 2, i) === '# ' ? m : `\n${m}`))
-        .replace(/<w:br\b[^>]*w:type="page"[^>]*>/g, '\n\n').replace(/<w:(?:br|cr)\b[^>]*>/g, '\n').replace(/<w:tab\b[^>]*>/g, ' ')
-        .replace(/<[^>]+>/g, '').replace(/&#(x?)([\da-f]+);/gi, (_, x, d) => String.fromCodePoint(parseInt(d, x ? 16 : 10)))
-        .replace(/&(\w+);/g, (m, e) => ent[e] ?? m).replace(/^#\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
-    }
-    p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-  }
-  throw new Error('That does not look like a Word document.');
 }

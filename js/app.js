@@ -53,7 +53,8 @@ const connected = () => config.owner && config.repo && config.token;
 function showSync() {
   const b = $('#sync'), waiting = Object.values(items).filter((i) => i.dirty).length;
   b.className = 'sync' + (failed ? ' bad' : '');
-  b.textContent = !connected() ? 'Not connected' : running ? 'Syncing…' : failed ? 'Not synced' : waiting ? `${waiting} to sync` : 'Synced';
+  b.textContent = b.title = !connected() ? 'Not connected' : running ? 'Syncing…' : failed ? 'Not synced' : waiting ? `${waiting} to sync` : 'Synced';
+  const m = $('#syncside'); if (m) { m.textContent = b.textContent; m.className = `slim${failed ? ' warn' : ''}`; }
 }
 $('#sync').onclick = () => { if (!connected()) return go('#/settings'); if (failed) toast(status); syncNow(); };
 async function syncNow() {
@@ -101,9 +102,10 @@ function drawSide() {
         return names.length > 0 && h('details', { open: !shut.has(g), ontoggle: (e) => { e.target.open ? shut.delete(g) : shut.add(g); store('rb.shut', [...shut]); } }, h('summary', {}, label), names.map((c) => item(link(c), c, n[c])));
       })),
     h('nav', { className: 'tools', 'aria-label': 'App' }, item('#/add', 'Add recipe'), item('#/cookbook', 'Printable cookbook'), item('#/settings', 'Settings'),
+      h('button', { id: 'syncside', className: 'slim', type: 'button', onclick: () => { menu(false); $('#sync').click(); } }),
       h('fieldset', { className: 'theme' }, h('legend', {}, 'Theme'), [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].map(([v, t]) =>
         h('label', {}, h('input', { type: 'radio', name: 'theme', value: v, checked: v === theme, onchange: () => window.recipeTheme.set(v) }), h('span', {}, t))))));
-  side.querySelector('.browse').scrollTop = top;
+  side.querySelector('.browse').scrollTop = top; showSync();
 }
 // Computers and big tablets: the menu sits beside the page and stays how you left it.
 // Phones: it slides over the page and closes once you pick something.
@@ -130,7 +132,9 @@ const byName = (a, b) => a.title.localeCompare(b.title);
 const SORTS = { name: ['Name', byName], new: ['Newest', (a, b) => (b.createdAt || 0) - (a.createdAt || 0)], quick: ['Quickest', (a, b) => (total(a) || 1e9) - (total(b) || 1e9)], made: ['Not made lately', (a, b) => (a.lastMade || 0) - (b.lastMade || 0)] };
 const CHAPTERS = ['Appetizer', 'Snack', 'Breakfast', 'Soup', 'Salad', 'Sandwich & wrap', 'Main dish', 'Side dish', 'Bread & baking', 'Sauce & condiment', 'Dessert', 'Drink', 'More recipes'];
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const cardBody = (r, note) => [h('strong', {}, r.title), h('span', { className: `soft small meta${note || total(r) ? '' : ' bare'}` }, note || [total(r) > 0 && time(total(r)), h('span', { className: 'parts' }, `${total(r) ? ', ' : ''}${count(parts(r), 'ingredient')}`)]), h('span', { className: 'tags' }, r.categories.slice(0, 4).map((c) => h('span', { className: 'tag' }, c)))];
+const brief = (r, note) => [...r.categories.slice(0, 2), note || (total(r) > 0 && time(total(r)))].filter(Boolean).join(' · ');
+const phone = matchMedia('(max-width: 640px)');
+const cardBody = (r, note) => [h('strong', {}, r.title), h('span', { className: `soft small meta${note || total(r) ? '' : ' bare'}` }, note || [total(r) > 0 && time(total(r)), h('span', { className: 'parts' }, `${total(r) ? ', ' : ''}${count(parts(r), 'ingredient')}`)]), h('span', { className: 'tags' }, r.categories.slice(0, 4).map((c) => h('span', { className: 'tag' }, c))), brief(r, note) && h('span', { className: 'slim brief' }, brief(r, note))];
 function home(cats = [], bare = false) {
   const all = recipes(), loose = unsorted(), fixable = loose.filter((r) => newCats(r).length);
   if (!all.length) {
@@ -145,9 +149,22 @@ function home(cats = [], bare = false) {
   const more = Object.keys(n).filter((c) => !cats.includes(c) && n[c] < inCats.length).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 12);
   const results = h('section', { 'aria-live': 'polite' }), tools = h('div', { className: 'strip' }), number = h('span', {});
   let shown = [];
-  const search = h('input', { type: 'search', value: query, placeholder: cats.length ? `Search ${cats.join(' + ')}` : 'Search by name or ingredient', 'aria-label': 'Search recipes', oninput: (e) => { query = e.target.value; draw(); } });
+  const search = h('input', { type: 'search', value: query, placeholder: cats.length ? `Search ${cats.join(' + ')}` : phone.matches ? `Search ${count(inCats.length, 'recipe')}` : 'Search by name or ingredient', 'aria-label': 'Search recipes', oninput: (e) => { query = e.target.value; draw(); } });
   const sort = h('select', { 'aria-label': 'Sort by', onchange: () => { store('rb.sort', sort.value); draw(); } }, Object.entries(SORTS).map(([v, [t]]) => h('option', { value: v, selected: v === load('rb.sort', 'name') }, v === 'name' ? 'Sort: name' : t)));
   const choose = h('button', { className: 'link', type: 'button', onclick: () => { selecting = selecting ? null : new Set(); draw(); } });
+  // Phones: everything that is not search lives behind this one button.
+  const filter = h('button', { className: 'slim filter', type: 'button', onclick: () => filterSheet() }, h('span', { className: 'unseen' }, 'Filter and sort'));
+  filter.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>');
+  function filterSheet() {
+    const show = h('button', { className: 'btn primary', type: 'button', onclick: () => dlg.close() });
+    const tell = () => { draw(); show.textContent = shown.length ? `Show ${count(shown.length, 'recipe')}` : 'Nothing matches'; lucky.disabled = !shown.length; };
+    const lucky = h('button', { className: 'opt', type: 'button', onclick: () => { dlg.close(); go(`#/r/${shown[Math.floor(Math.random() * shown.length)].id}`); } }, 'Surprise me');
+    const dlg = h('dialog', { className: 'bottom', 'aria-labelledby': 'filterhead', onclose: () => dlg.remove(), onclick: (e) => { if (e.target === dlg) dlg.close(); } }, h('div', {}, h('h2', { id: 'filterhead' }, 'Filter and sort'),
+      h('fieldset', { className: 'seg' }, h('legend', {}, 'Sort by'), h('div', {}, Object.entries(SORTS).map(([v, [t]]) => h('label', {}, h('input', { type: 'radio', name: 'sortby', checked: sort.value === v, onchange: () => { sort.value = v; store('rb.sort', v); tell(); } }), h('span', {}, t))))),
+      h('fieldset', {}, h('legend', {}, 'Show only'), Object.entries(FILTERS).map(([f, [t]]) => h('label', { className: 'opt' }, h('span', {}, t), h('input', { type: 'checkbox', className: 'switch', checked: only.has(f), onchange: (e) => { e.target.checked ? only.add(f) : only.delete(f); tell(); } })))),
+      h('fieldset', {}, h('legend', {}, 'More'), lucky, h('button', { className: 'opt', type: 'button', onclick: () => { dlg.close(); selecting = new Set(); draw(); } }, 'Select several recipes')), show));
+    document.body.append(dlg); tell(); dlg.showModal();
+  }
   function draw() {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean), how = SORTS[sort.value] ? sort.value : 'name';
     shown = inCats.filter((r) => [...only].every((f) => FILTERS[f][1](r)) && words.every((w) => [r.title, r.description, ...r.ingredients, ...r.categories].join(' ').toLowerCase().includes(w))).sort((a, b) => SORTS[how][1](a, b) || byName(a, b));
@@ -159,19 +176,21 @@ function home(cats = [], bare = false) {
       return h('li', {}, selecting ? h('button', { className: 'card pick', type: 'button', 'aria-pressed': String(selecting.has(r.id)), onclick: (e) => { selecting.has(r.id) ? selecting.delete(r.id) : selecting.add(r.id); e.currentTarget.setAttribute('aria-pressed', String(selecting.has(r.id))); drawBulk(); } }, body)
         : h('a', { className: 'card', href: `#/r/${r.id}` }, body));
     })) : h('p', { className: 'none' }, only.has('quick') ? 'Nothing matches. The time filter only finds recipes with their minutes filled in.' : query || only.size ? 'Nothing matches that.' : 'No recipes here yet.'));
+    filter.classList.toggle('on', only.size > 0 || how !== 'name');
     drawBulk();
   }
   draw();
-  page(h('div', { className: 'listhead' }, h('h1', {}, bare ? 'No category yet' : cats.join(' + ') || 'All recipes'), number, choose),
-    !cats.length && fixable.length > 0 && h('p', { className: 'notice' }, h('span', {}, `${count(fixable.length, 'recipe')} ${fixable.length === 1 ? 'has' : 'have'} no category.`), h('button', { className: 'btn', type: 'button', onclick: () => resort(fixable) }, 'Sort now')), search, tools,
-    cats.length > 0 && h('div', { className: 'strip' }, cats.map((c) => { const rest = cats.filter((x) => x !== c); return h('a', { className: 'chip on', href: rest.length ? link(...rest) : '#/', 'aria-label': `Remove ${c}` }, c, h('b', {}, '✕')); }),
+  page(h('div', { className: `listhead${cats.length || bare ? '' : ' first'}` }, h('h1', {}, bare ? 'No category yet' : cats.join(' + ') || 'All recipes'), number, choose),
+    !cats.length && fixable.length > 0 && h('p', { className: 'notice' }, h('span', {}, `${count(fixable.length, 'recipe')} ${fixable.length === 1 ? 'has' : 'have'} no category.`), h('button', { className: 'btn', type: 'button', onclick: () => resort(fixable) }, 'Sort now')), h('div', { className: 'find' }, search, filter), tools,
+    cats.length > 0 && h('div', { className: `strip${cats.length === 1 ? ' one' : ''}` }, cats.map((c) => { const rest = cats.filter((x) => x !== c); return h('a', { className: 'chip on', href: rest.length ? link(...rest) : '#/', 'aria-label': `Remove ${c}` }, c, h('b', {}, '✕')); }),
       more.map((c) => h('a', { className: 'chip', href: link(...cats, c), 'aria-label': `Also ${c}, ${n[c]}` }, `+ ${c}`, h('b', {}, String(n[c]))))), results);
 }
 function drawBulk() {
   const n = selecting?.size || 0, picked = () => [...selecting].filter((id) => items[id] && !items[id].deleted).map((id) => items[id].recipe);
   $('#bulk').replaceChildren(...(selecting ? [h('span', {}, n ? `${n} selected` : 'Tap recipes to select'),
     n > 0 && h('button', { type: 'button', onclick: () => bulkCats(picked()) }, 'Categories'),
-    n > 0 && h('button', { type: 'button', onclick: () => { const list = picked(); if (confirm(`Delete ${count(list.length, 'recipe')} from all your devices?`)) { selecting = null; remove(list); } } }, 'Delete')].filter(Boolean) : []));
+    n > 0 && h('button', { type: 'button', onclick: () => { const list = picked(); if (confirm(`Delete ${count(list.length, 'recipe')} from all your devices?`)) { selecting = null; remove(list); } } }, 'Delete'),
+    h('button', { className: 'slim', type: 'button', onclick: () => { selecting = null; route(); } }, 'Cancel')].filter(Boolean) : []));
 }
 function bulkCats(list) {
   const box = h('input', { list: 'allcats', autocomplete: 'off' }), names = [...new Set([...Object.values(GROUPS).flatMap(Object.keys), ...recipes().flatMap((r) => r.categories)])].sort();
@@ -233,7 +252,7 @@ function view(id) {
     h('div', { className: 'recipe' }, h('section', {}, h('div', { className: 'inghead' }, h('h2', {}, 'Ingredients'), units), ing, note),
       h('section', {}, h('h2', {}, 'Steps'), ol, r.notes && [h('h2', {}, 'Notes'), h('p', { className: 'pre' }, r.notes)],
         r.source && h('p', { className: 'soft small pre' }, 'From: ', web ? h('a', { href: r.source, target: '_blank', rel: 'noopener noreferrer' }, r.source) : r.source))),
-    h('div', { className: 'row noprint' }, made, h('a', { className: 'btn', href: `#/edit/${id}` }, 'Edit'),
+    h('div', { className: 'row noprint' }, made, h('a', { className: 'btn wide', href: `#/edit/${id}` }, 'Edit'),
       h('details', { className: 'more' }, h('summary', { className: 'btn' }, 'More'), h('div', { className: 'row' }, h('button', { className: 'btn', type: 'button', onclick: () => print() }, 'Print'), h('a', { className: 'btn', href: `#/history/${id}` }, 'Earlier versions'),
         h('button', { className: 'btn danger', type: 'button', onclick: () => { if (confirm(`Delete "${r.title}" from all your devices?`)) remove([items[id].recipe]); } }, 'Delete'))))));
 }
@@ -444,7 +463,7 @@ let current = '';
 const catsHere = () => location.hash.split('/').slice(2).filter(Boolean).map((c) => { try { return decodeURIComponent(c); } catch { return c; } });
 function route() {
   const [, name, id] = location.hash.split('/');
-  current = name || '';
+  current = name || ''; document.body.classList.toggle('reading', current === 'r'); if (current === 'r') $('#editlink').href = `#/edit/${id}`;
   if (name && name !== 'c') selecting = null;
   drawBulk(); drawSide(); if (isOpen() && narrow.matches) menu(false);
   if (name === 'r') view(id);
@@ -463,11 +482,22 @@ function route() {
 }
 // New data arrived: redraw reading screens only, never one being typed in.
 function refresh() {
+  if ($('dialog[open]')) return showSync();
   showSync(); if (!(isOpen() && narrow.matches)) drawSide();
   if (['', 'c', 'none'].includes(current) && !selecting && !/^(?:search|select-one)$/.test(document.activeElement?.type)) home(current === 'c' ? catsHere() : [], current === 'none');
   else if (current === 'r' && !main.querySelector('.ing input:checked, details[open], [aria-expanded=true]')) view(location.hash.split('/')[2]);
 }
-addEventListener('hashchange', () => { if (setupLink()) return; query = ''; selecting = null; route(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
+// Back returns to the list you came from, at the same spot and with the same search.
+let lastList = { hash: '#/', y: 0, query: '' }, returning = false;
+$('#back').onclick = () => { returning = true; go(lastList.hash); };
+addEventListener('hashchange', () => {
+  if (setupLink()) return;
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  const back = returning; returning = false;
+  if (!back && ['', 'c', 'none', 'fridge'].includes(current)) lastList = { hash: here, y: scrollY, query };
+  query = back ? lastList.query : ''; selecting = null; route(); here = location.hash || '#/'; scrollTo(0, back ? lastList.y : 0); main.focus({ preventScroll: true });
+});
+let here = location.hash || '#/';
 
 function setupLink() {
   if (!location.hash.startsWith('#setup=')) return false;

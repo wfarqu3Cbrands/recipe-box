@@ -19,10 +19,12 @@
 <div id="scrim"></div>
 <div id="page">
   <header class="top">
+    <button id="back" class="icon slim" type="button" aria-label="Back to recipes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button id="menu" class="icon" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <a class="brand" href="#/">Recipe Box</a>
     <button id="sync" class="sync" type="button" aria-live="polite"></button>
-    <a class="btn primary" href="#/add">Add recipe</a>
+    <a class="btn primary add" href="#/add" aria-label="Add recipe"><span class="wide">Add recipe</span><svg class="slim" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+    <a id="editlink" class="slim" href="#/">Edit</a>
   </header>
   <main id="main" tabindex="-1"></main>
 </div>

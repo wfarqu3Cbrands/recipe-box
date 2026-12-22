@@ -1,6 +1,6 @@
 # Recipe Box
 
-Your recipes on your phone, tablet and computer, sorted into categories automatically. Light and dark themes (switch at the bottom of the menu).
+Your recipes on your phone, tablet and computer, sorted into categories automatically. Light and dark themes (switch at the bottom of the menu; phones start dark).
 
 There are two GitHub repositories:
 
@@ -63,6 +63,7 @@ Files are read on your device and are not uploaded anywhere to be read. The firs
 - **Swap:** shows common substitutes. Check them yourself for allergies.
 - **What's in your fridge?** (side menu): type what you have to see what you can make.
 - **Sort, filters and Surprise me** are in the row under the search box. "Not made lately" uses the **I made this** button on each recipe.
+- **On a phone**, sorting, filters, Surprise me and Select are behind the filter button beside the search box, and sync status is in the menu.
 - **Select** (top of the list): change the category of several recipes, or delete them, in one go.
 - **Link to other recipes:** at the bottom of the edit page.
 - **Undo:** a recipe's **More > Earlier versions**, or **Settings > Deleted recipes**.

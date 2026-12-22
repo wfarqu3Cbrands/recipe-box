@@ -1,6 +1,6 @@
 # Recipe Box
 
-Your recipes on your phone, tablet and computer, sorted into categories automatically. Light and dark butcher-block themes (switch at the bottom of the menu).
+Your recipes on your phone, tablet and computer, sorted into categories automatically. Light and dark themes (switch at the bottom of the menu).
 
 There are two GitHub repositories:
 
@@ -60,4 +60,4 @@ The setup code is a password. Do not post it anywhere. If a device is lost, dele
 
 ## For developers
 
-Plain HTML, CSS and JavaScript with no build step. `npm test` runs the tests. `vendor/anthropic.js` is `@anthropic-ai/sdk` 1.24.0 bundled with esbuild; `vendor/qrcode.js` is `qrcode-generator` 1.4.4 (MIT). `fonts/` is Zilla Slab (OFL).
+Plain HTML, CSS and JavaScript with no build step. `npm test` runs the tests. `vendor/anthropic.js` is `@anthropic-ai/sdk` 1.24.0 bundled with esbuild; `vendor/qrcode.js` is `qrcode-generator` 1.4.4 (MIT). `fonts/` is Literata (OFL).

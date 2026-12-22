@@ -7,7 +7,7 @@
     apply(v = this.get()) {
       const t = v === 'auto' ? (dark.matches ? 'dark' : 'light') : v;
       document.documentElement.dataset.theme = t;
-      document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#1c1410' : '#4d3020';
+      document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#141414' : '#ffffff';
     },
   };
   window.recipeTheme.apply();
